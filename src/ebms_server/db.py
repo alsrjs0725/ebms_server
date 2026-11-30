@@ -650,6 +650,33 @@ def _chart_refs(chart: bytes, base: str) -> tuple[list[tuple[str, tuple[str, ...
     return pre_targets, play_stems
 
 
+# 플레이 노트 채널: 1P·2P 보이는 노트(1x·2x)와 롱노트(5x·6x). 투명 노트(3x·4x)·지뢰(Dx·Ex)는 노트 수에 들지 않습니다.
+_PLAY_CHANNEL = re.compile(rb"^[ \t]*#\d{3}[1256][1-9A-Za-z]:([^\r\n]*)", re.MULTILINE)
+
+
+def is_blank_chart(chart: bytes) -> bool:
+    """플레이 노트가 하나도 없는 차트(BLANK 차분)인지. 작곡가가 개조용으로 배경음만 넣어 두는 기본 차분으로,
+    차트로 등록하지 않습니다. #RANDOM은 어느 분기에든 노트가 있으면 노트가 있는 것으로 봅니다(전개하지 않음).
+    bmson은 x가 있는 노트(sound_channels)입니다. bmson으로 읽히지 않는 JSON은 판정하지 않습니다(False)."""
+    data = _bmson(chart)
+    if data is not None:
+        for channel in data.get("sound_channels") or []:
+            notes = channel.get("notes") if isinstance(channel, dict) else None
+            for note in notes if isinstance(notes, list) else []:
+                x = note.get("x") if isinstance(note, dict) else None
+                if x not in (None, 0, False, "", "0"):
+                    return False
+        return True
+    if chart.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"{"):
+        return False
+    for match in _PLAY_CHANNEL.finditer(chart):
+        data = match.group(1).strip()
+        for i in range(0, len(data) - 1, 2):
+            if data[i : i + 2] != b"00":
+                return False
+    return True
+
+
 def chart_sounds(chart: bytes, base: str) -> list[frozenset[str]]:
     """차트가 쓰는 키음(#WAV, bmson은 sound_channels). 키음마다 소문자 확장자 뺀 경로 후보(헤더 값의 인코딩 후보별)의 집합입니다."""
     data = _bmson(chart)
@@ -935,9 +962,26 @@ def is_junk(name: str, is_dir: bool) -> bool:
     return lower in JUNK_FILES or lower.startswith("._")
 
 
+# 임포트에서 노트 없는 차트를 뺄지. 테스트는 노트 없는 짧은 차트를 많이 써서 끕니다(tests/conftest.py).
+SKIP_BLANK_CHARTS = True
+
+
+def _blank_chart_file(path: pathlib.Path) -> bool:
+    """곡 폴더 바로 아래의 노트 없는 차트 파일(is_blank_chart)인지. 곡에 넣지 않습니다."""
+    if not SKIP_BLANK_CHARTS or path.suffix.lower() not in constant.BMS_FORMAT:
+        return False
+    try:
+        blank = is_blank_chart(path.read_bytes())
+    except OSError:
+        return False
+    if blank:
+        logging.getLogger(__name__).warning(f"import: skipped blank chart (no notes)[{path}]")
+    return blank
+
+
 def song_dir_entries(source_dir: os.PathLike) -> list[tuple[pathlib.Path, bool]]:
     """곡 폴더 안의 (경로, 폴더 여부) 목록. 심볼릭 링크는 파일·폴더 모두 따라가지 않고 건너뜁니다.
-    desktop.ini 같은 OS 잡파일(is_junk)도 뺍니다."""
+    desktop.ini 같은 OS 잡파일(is_junk)과 곡 폴더 바로 아래의 노트 없는 차트(BLANK 차분)도 뺍니다."""
     root = pathlib.Path(source_dir).resolve()
     entries = []
     for dirpath, dirnames, filenames in os.walk(root):  # followlinks=False
@@ -949,7 +993,11 @@ def song_dir_entries(source_dir: os.PathLike) -> list[tuple[pathlib.Path, bool]]
                 entries.append((base / name, True))
         dirnames[:] = keep
         for name in sorted(filenames):
-            if not is_junk(name, is_dir=False) and _safe_entry(base / name, root, is_dir=False):
+            if (
+                not is_junk(name, is_dir=False)
+                and _safe_entry(base / name, root, is_dir=False)
+                and not (base == root and _blank_chart_file(base / name))
+            ):
                 entries.append((base / name, False))
     return entries
 
@@ -972,7 +1020,7 @@ def _is_chart(arcname: str) -> bool:
 
 
 def chart_files(source_dir: os.PathLike) -> list[pathlib.Path]:
-    """곡 폴더 바로 아래의 차트 파일. 심볼릭 링크 등 곡에 넣지 않는 항목은 뺍니다."""
+    """곡 폴더 바로 아래의 차트 파일. 심볼릭 링크 등 곡에 넣지 않는 항목과 노트 없는 차트(BLANK 차분)는 뺍니다."""
     root = pathlib.Path(source_dir)
     resolved = root.resolve()
     return [
@@ -980,6 +1028,7 @@ def chart_files(source_dir: os.PathLike) -> list[pathlib.Path]:
         for name in sorted(os.listdir(root))
         if pathlib.Path(name).suffix.lower() in constant.BMS_FORMAT
         and _safe_entry(root / name, resolved, is_dir=False)
+        and not _blank_chart_file(root / name)
     ]
 
 
@@ -1897,6 +1946,44 @@ class Database:
                 except (ValueError, zlib.error):
                     return None
         return None
+
+    def blank_charts(self) -> list[dict]:
+        """곡에 붙은 차트 중 노트 없는 차트(is_blank_chart) 목록. 차트 보관 청크를 하나씩 열어 봅니다(곡 zip은 읽지 않음).
+        [{"song_id", "folder", "chart": sha256, "filename", "song_charts": 그 곡의 차트 수}]를 곡 번호 순으로 반환합니다."""
+        with connect() as con, con.cursor() as cur:
+            cur.execute(
+                "SELECT c.id, c.size, c.filename, c.chunk, c.song_id, s.folder FROM chart c JOIN song s ON s.id = c.song_id"
+            )
+            rows = cur.fetchall()
+            counts: dict[int, int] = defaultdict(int)
+            by_chunk: dict[int | None, list] = defaultdict(list)
+            for row in rows:
+                counts[row[4]] += 1
+                by_chunk[row[3]].append(row)
+            progress = _Progress(self.logger, "blank_charts", len(rows))
+            found, done = [], 0
+            for chunk, part in sorted(by_chunk.items(), key=lambda item: (item[0] is None, item[0] or 0)):
+                if chunk is not None:
+                    contents = self._read_archived_charts(cur, chunk, {row[0] for row in part})
+                    rest = [row[:5] for row in part if row[0] not in contents]
+                else:
+                    contents, rest = {}, [row[:5] for row in part]
+                if rest:
+                    contents.update(self._chart_contents(cur, rest))
+                for chart_id, _, filename, _, song_id, folder in part:
+                    content = contents.get(chart_id)
+                    if content is None:
+                        self.logger.warning(f"blank_charts: chart {chart_id} of song {song_id}: content not found")
+                    elif is_blank_chart(content):
+                        found.append({
+                            "song_id": song_id, "folder": folder, "chart": chart_id,
+                            "filename": filename, "song_charts": counts[song_id],
+                        })
+                done += len(part)
+                progress.update(done)
+            con.commit()
+        found.sort(key=lambda item: (item["song_id"], item["filename"]))
+        return found
 
     def locate_charts(self) -> int:
         """보관 청크 번호(chart.chunk)를 모르는 차트(이전 버전에서 넣은 차트)의 번호를 적습니다. 적은 차트 수를 반환합니다.
