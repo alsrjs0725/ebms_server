@@ -35,11 +35,11 @@
 **사전 다운로드 사용량**: 보낼 바이트(Range면 그 길이, 매니페스트는 gzip이면 압축된 크기)를 요청 때 월별로 더하므로 중간에 끊긴 다운로드도 다 받은 것으로 셉니다. 월 경계는 KST 1일 0시입니다. 이번 달 사용량이 `pre_monthly_bytes`(기본 10GB)를 넘었으면 끊지 않고 연결마다 `pre_throttled_kbps`(기본 500Kbps)로 감속합니다. 해시 목록(`/hash`, `/charthash`, `/assethash`, `/sizes`)은 세지 않습니다. 첫 동기화는 모든 곡의 사전 파일을 받으므로 곡이 많으면 한 번에 한도를 넘을 수 있고, 넘은 뒤에는 감속된 속도로 마저 받습니다.
 
 **받을 곳 고르기(pixeldrain)**: 클라이언트는 곡 zip을 받기 전에 `HEAD /api/play/song/{id}/source?sha256=…`로 묻습니다.
-1. 캐싱 프록시(VM)에 그 곡 zip(같은 sha256)이 캐시돼 있으면 프록시가 홈서버에 묻지 않고 `200` + `X-Cache-Status: HIT`로 답합니다. 클라이언트는 `/api/play/song/{id}`로 받습니다(캐시에서 나감, 티켓 1개).
+1. 캐싱 프록시(VM)가 홈서버에 로그인만 확인한 뒤(티켓 없음), 그 곡 zip(지금 sha256)이 캐시돼 있으면 `200` + `X-Cache-Status: HIT`로 답합니다. 클라이언트는 `/api/play/song/{id}`로 받습니다(캐시에서 나감, 티켓 1개).
 2. 아니면 서버가 `204` + `X-Ebms-Pixeldrain: [{"name","size","url"}]`(ASCII JSON)로 곡 차트와 많이 겹치는 gingerrush 패키지를 `GINGERRUSH_MAX_SOURCES`(2)개까지 알려줍니다. 클라이언트는 자기 IP의 pixeldrain 무료 할당량이 남았으면 7z를 받아 매니페스트와 크기·CRC가 같은 파일만 씁니다. 플레이 파일을 다 채우면 티켓을 쓰지 않습니다.
 3. 둘 다 아니거나 패키지 내용이 곡 zip과 달라 다 채우지 못하면 `/api/play/song/{id}`로 받습니다(티켓 1개).
 
-gingerrush 색인(패키지 링크·차트 sha256)은 `gingerrush_package`·`gingerrush_chart` 테이블에 두고 `EBMS_GINGERRUSH_REFRESH_HOURS`(기본 720 = 30일, 0이면 끔)마다 gingerrush 공개 API에서 통째로 다시 받습니다(약 200쪽, 쪽마다 2초 쉼). 색인이 비어 있으면 서버 시작 10분 뒤 처음 받습니다. 관리자 페이지 난이도표 화면에 상태와 "지금 갱신" 버튼이 있습니다(API: `GET /api/admin/gingerrush`, `POST /api/admin/gingerrush/refresh`). pixeldrain이 아닌 링크와 금지(banned) 패키지는 버립니다.
+gingerrush 색인(패키지 링크·차트 sha256)은 `gingerrush_package`·`gingerrush_chart` 테이블에 두고 `EBMS_GINGERRUSH_REFRESH_HOURS`(기본 720 = 30일, 0이면 끔)마다 gingerrush 공개 API에서 통째로 다시 받습니다(약 200쪽, 쪽마다 2초 쉼). 색인이 비어 있으면 서버 시작 10분 뒤 처음 받습니다. 관리자 페이지 난이도표 화면에 상태와 "지금 갱신" 버튼이 있습니다(API: `GET /api/admin/gingerrush`, `POST /api/admin/gingerrush/refresh`). pixeldrain(`/api/filesystem/`·`/api/file/`)이 아닌 링크, 금지(banned) 패키지, 형식이 맞지 않는 항목은 버리고, 패키지 이름은 경로 구분자·제어 문자를 빼고 120자로 자릅니다. gingerrush 응답은 리다이렉트를 따라가지 않고 쪽당 32MB·2000쪽을 넘으면 실패로 보고 기존 색인을 둡니다. `POST …/pixeldrain` 보고는 알려 줄 패키지가 있는 곡만, 같은 사용자·곡은 10분에 한 번만 기록합니다.
 
 캐싱 리버스 프록시([proxy.md](proxy.md)) 뒤에서도 규칙은 같습니다(차감·사용량은 프록시가 묻는 `/api/proxy/authz`에서 셈).
 

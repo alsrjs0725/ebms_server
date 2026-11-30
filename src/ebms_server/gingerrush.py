@@ -6,18 +6,21 @@
    받은 7z에서 매니페스트와 크기·CRC가 같은 파일만 쓰고, 플레이 파일이 하나라도 모자라면 3으로 넘어갑니다.
 3. 둘 다 아니면 예전처럼 서버에서 받습니다(프록시가 채움).
 
-1과 2의 판정은 `/api/play/song/{id}/source` 한 번의 HEAD 요청입니다. 프록시가 이 경로를 받아 곡 zip 캐시에
-있으면(HIT) 바로 답하고(deploy/proxy/npm/advanced.conf), 없으면 서버까지 와서 여기서 pixeldrain 링크를
-X-Ebms-Pixeldrain 헤더(JSON)로 알려줍니다. 프록시가 없으면 서버가 바로 답하므로 항상 캐시 없음입니다.
+1과 2의 판정은 `/api/play/song/{id}/source` 한 번의 HEAD 요청입니다. 프록시가 먼저 /api/proxy/authz로 로그인을
+확인하고(티켓·사용량 없음) 그 곡의 지금 sha256으로 곡 zip 캐시를 찾아, 있으면(HIT) 본문 없이 답합니다
+(deploy/proxy/npm/advanced.conf). 없으면 서버까지 와서 여기서 pixeldrain 링크를 X-Ebms-Pixeldrain 헤더(JSON)로
+알려줍니다. 프록시가 없으면 서버가 바로 답하므로 항상 캐시 없음입니다.
 
 색인은 gingerrush 공개 API(files/selectList)를 GINGERRUSH_REFRESH_HOURS(기본 30일)마다, 또는 관리자가 누를 때 통째로 다시 받습니다.
 곡과 패키지는 차트 sha256으로 잇고, 곡 차트와 많이 겹치는 패키지부터 알려줍니다.
 """
 import json
 import logging
+import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Annotated, Callable
 
@@ -38,9 +41,22 @@ PAGE_INTERVAL = 2.0
 PAGE_RETRIES = 6
 FETCH_TIMEOUT = 60
 USER_AGENT = "ebms-server"
-# 받을 링크로 인정하는 주소(다른 곳을 가리키면 버림)
-ALLOWED_URL_PREFIXES = ("https://pixeldrain.net/", "https://pixeldrain.com/")
+# 한 쪽 응답(100패키지, 차트 정보 포함 보통 1MB 안팎)과 쪽 수의 상한. 넘으면 실패로 보고 기존 색인을 둡니다.
+MAX_PAGE_BYTES = 32 * 1024 * 1024
+MAX_PAGES = 2000
+# 받을 링크로 인정하는 주소(호스트·경로). 다른 곳을 가리키면 버립니다.
+ALLOWED_HOSTS = ("pixeldrain.net", "pixeldrain.com")
+ALLOWED_PATH_PREFIXES = ("/api/filesystem/", "/api/file/")
+# 헤더 하나에 패키지 GINGERRUSH_MAX_SOURCES개가 들어가도 프록시 버퍼(4KB)를 넘지 않게
+MAX_URL_LENGTH = 512
+MAX_NAME_LENGTH = 120
+MAX_ERROR_LENGTH = 300
 SOURCE_HEADER = "X-Ebms-Pixeldrain"
+# pixeldrain 보고를 같은 사용자·곡에 대해 다시 기록하지 않는 시간(초)
+REPORT_DEDUP_SECONDS = 600
+_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
+_URL_SAFE_RE = re.compile(r"[\x21-\x7e]+")
+_NAME_UNSAFE_RE = re.compile(r"[\x00-\x1f\x7f/\\]")
 
 _lock = threading.Lock()
 status: dict = {"state": "idle", "started_at": None, "finished_at": None, "packages": None, "error": None}
@@ -53,8 +69,21 @@ def _post(url: str, body: dict) -> dict:
         headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as res:
-        return json.loads(res.read())
+    with _opener.open(req, timeout=FETCH_TIMEOUT) as res:
+        data = res.read(MAX_PAGE_BYTES + 1)
+    if len(data) > MAX_PAGE_BYTES:
+        raise ValueError(f"response larger than {MAX_PAGE_BYTES} bytes")
+    return json.loads(data)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """리다이렉트를 따라가지 않습니다(gingerrush가 내부 주소로 보내도 요청하지 않게)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"redirect refused: {newurl}", headers, fp)
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
 
 
 def _page(post: Callable[[str, dict], dict], page: int, sleep: Callable[[float], None]) -> dict:
@@ -69,27 +98,53 @@ def _page(post: Callable[[str, dict], dict], page: int, sleep: Callable[[float],
     raise AssertionError
 
 
-def parse_package(item: dict) -> tuple[tuple, list[str]] | None:
-    """패키지 하나를 (행, 차트 sha256 목록)으로 바꿉니다. 금지됐거나 링크·차트가 없으면 None."""
-    if item.get("banned"):
+def valid_url(url: object) -> bool:
+    """pixeldrain 파일 주소인지. https, 허용 호스트, 기본 포트, 사용자 정보 없음, 인쇄 가능한 ASCII만."""
+    if not isinstance(url, str) or len(url) > MAX_URL_LENGTH or not _URL_SAFE_RE.fullmatch(url):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and parts.hostname in ALLOWED_HOSTS
+        and parts.netloc == parts.hostname
+        and port is None
+        and parts.path.startswith(ALLOWED_PATH_PREFIXES)
+    )
+
+
+def safe_name(name: object) -> str:
+    """클라이언트에 보여 줄 패키지 이름. 경로 구분자·제어 문자를 빼고 짧게 자릅니다."""
+    if not isinstance(name, str):
+        return ""
+    return _NAME_UNSAFE_RE.sub("_", name).strip()[:MAX_NAME_LENGTH]
+
+
+def parse_package(item: object) -> tuple[tuple, list[str]] | None:
+    """패키지 하나를 (행, 차트 sha256 목록)으로 바꿉니다. 형식이 맞지 않거나 금지됐거나 링크·차트가 없으면 None."""
+    if not isinstance(item, dict) or item.get("banned"):
         return None
-    url = item.get("downloadURL") or ""
-    if not url.startswith(ALLOWED_URL_PREFIXES) or len(url) > 1024:
+    url = item.get("downloadURL")
+    if not valid_url(url):
         return None
     try:
         package_id, size = int(item["id"]), int(item.get("fileSize") or 0)
     except (KeyError, TypeError, ValueError):
         return None
-    if size <= 0:
+    if not (0 <= package_id <= 0xFFFFFFFF and 0 < size < 2**63):
         return None
+    songs = item.get("songs")
     charts = sorted({
         s["sha256"].lower()
-        for s in item.get("songs") or []
-        if isinstance(s.get("sha256"), str) and len(s["sha256"]) == 64
+        for s in (songs if isinstance(songs, list) else [])
+        if isinstance(s, dict) and isinstance(s.get("sha256"), str) and _SHA256_RE.fullmatch(s["sha256"])
     })
     if not charts:
         return None
-    return (package_id, str(item.get("fileName") or "")[:255], size, url), charts
+    return (package_id, safe_name(item.get("fileName")), size, url), charts
 
 
 def fetch_index(
@@ -100,8 +155,16 @@ def fetch_index(
     page, page_count = 1, 1
     while page <= page_count:
         data = _page(post, page, sleep)
-        page_count = int(data.get("pageCount") or 0)
-        for item in data.get("data") or []:
+        if not isinstance(data, dict):
+            raise ValueError(f"gingerrush page {page}: not an object")
+        try:
+            page_count = int(data.get("pageCount") or 0)
+        except (TypeError, ValueError):
+            raise ValueError(f"gingerrush page {page}: bad pageCount")
+        if page_count > MAX_PAGES:
+            raise ValueError(f"gingerrush pageCount {page_count} > {MAX_PAGES}")
+        items = data.get("data")
+        for item in items if isinstance(items, list) else []:
             parsed = parse_package(item)
             if parsed is not None:
                 packages[parsed[0][0]] = parsed
@@ -143,11 +206,12 @@ def refresh(post: Callable[[str, dict], dict] = _post, sleep: Callable[[float], 
 def _run() -> None:
     try:
         count = refresh()
-        status.update(state="done", packages=count, error=None)
+        result = {"state": "done", "packages": count, "error": None}
     except Exception as e:
         logger.exception("gingerrush index refresh failed")
-        status.update(state="failed", error=str(e))
-    status["finished_at"] = int(time.time())
+        result = {"state": "failed", "error": str(e)[:MAX_ERROR_LENGTH]}
+    with _lock:
+        status.update(result, finished_at=int(time.time()))
 
 
 def kick() -> bool:
@@ -168,7 +232,9 @@ def package_count() -> int:
 
 def summary() -> dict:
     """관리자 화면용 상태. 받는 중·마지막 결과(이번 실행 기준)와 저장된 패키지 수."""
-    return {**status, "stored_packages": package_count(), "refresh_hours": constant.GINGERRUSH_REFRESH_HOURS}
+    with _lock:
+        current = dict(status)
+    return {**current, "stored_packages": package_count(), "refresh_hours": constant.GINGERRUSH_REFRESH_HOURS}
 
 
 def start() -> threading.Event | None:
@@ -222,9 +288,21 @@ def song_source(song_id: int, user: Annotated[User, Depends(current_user)]):
 
 @router.post("/api/play/song/{song_id}/pixeldrain")
 def report_pixeldrain(song_id: int, user: Annotated[User, Depends(current_user)]):
-    """클라이언트가 pixeldrain에서 곡을 받아 썼다고 알립니다. 다운로드 기록에만 남기고 티켓은 쓰지 않습니다."""
+    """클라이언트가 pixeldrain에서 곡을 받아 썼다고 알립니다. 다운로드 기록에만 남기고 티켓은 쓰지 않습니다.
+    같은 사용자·곡은 REPORT_DEDUP_SECONDS 안에 한 번만 남깁니다."""
     if db.Database().get_song_files(song_id) is None:
         status_code, detail = proxy.missing_song(song_id)
         raise HTTPException(status_code=status_code, detail=detail)
-    download_log.record(user.id, song_id, "pixeldrain")
+    # 알려 줄 패키지가 없는 곡이거나 방금 기록했으면 남기지 않습니다(기록 부풀리기 방지).
+    if sources(song_id) and not _recently_reported(user.id, song_id):
+        download_log.record(user.id, song_id, "pixeldrain")
     return Response(status_code=204)
+
+
+def _recently_reported(user_id: str, song_id: int) -> bool:
+    with db.connect() as con, con.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM download_log WHERE user_id = %s AND song_id = %s AND result = %s AND at >= %s LIMIT 1",
+            (user_id, song_id, "pixeldrain", int(time.time()) - REPORT_DEDUP_SECONDS),
+        )
+        return cur.fetchone() is not None

@@ -40,9 +40,47 @@ def test_parse_package_filters():
     sha = "a" * 64
     assert gingerrush.parse_package(package(1, [sha]))[1] == [sha]
     assert gingerrush.parse_package(package(1, [sha], banned=1)) is None
-    assert gingerrush.parse_package(package(1, [sha], url="https://evil.example/x.7z")) is None
     assert gingerrush.parse_package(package(1, ["short"])) is None
+    assert gingerrush.parse_package(package(1, ["z" * 64])) is None
     assert gingerrush.parse_package(package(1, [sha], size=0)) is None
+    assert gingerrush.parse_package(package(-1, [sha])) is None
+    assert gingerrush.parse_package(package(2**32, [sha])) is None
+    assert gingerrush.parse_package("not a dict") is None
+    assert gingerrush.parse_package({**package(1, [sha]), "songs": ["x", None]}) is None
+    for url in (
+        "https://evil.example/x.7z",
+        "http://pixeldrain.net/api/filesystem/x.7z",
+        "https://pixeldrain.net.evil.example/api/filesystem/x.7z",
+        "https://user@pixeldrain.net/api/filesystem/x.7z",
+        "https://pixeldrain.net:8443/api/filesystem/x.7z",
+        "https://pixeldrain.net/api/user/x",
+        "https://pixeldrain.net/api/filesystem/a b.7z",
+        "https://pixeldrain.net/api/filesystem/a\r\nX: y",
+        "https://pixeldrain.net/api/filesystem/" + "a" * 600,
+    ):
+        assert gingerrush.parse_package(package(1, [sha], url=url)) is None, url
+    assert gingerrush.parse_package(package(1, [sha], url="https://pixeldrain.com/api/file/abc"))
+    item = {**package(1, [sha]), "fileName": "../a/b\\c\x00" + "x" * 300}
+    name = gingerrush.parse_package(item)[0][1]
+    assert "/" not in name and "\\" not in name and "\x00" not in name and len(name) == 120
+
+
+def test_fetch_index_limits():
+    import pytest
+
+    with pytest.raises(ValueError):
+        gingerrush.fetch_index(lambda url, body: {"data": [], "pageCount": 10**9}, sleep=lambda s: None)
+    with pytest.raises(ValueError):
+        gingerrush.fetch_index(lambda url, body: ["not", "a", "dict"], sleep=lambda s: None)
+
+
+def test_no_redirect():
+    import pytest
+
+    handler = gingerrush._NoRedirect()
+    req = gingerrush.urllib.request.Request("https://gingerrush.com/api/v1/files/selectList")
+    with pytest.raises(gingerrush.urllib.error.HTTPError):
+        handler.redirect_request(req, None, 302, "Found", {}, "http://127.0.0.1/")
 
 
 def test_refresh_and_sources(tmp_path, client, monkeypatch):
@@ -91,10 +129,16 @@ def test_source_without_index(tmp_path, client, monkeypatch):
 
 def test_report_pixeldrain_logs_without_ticket(tmp_path, client, monkeypatch):
     key, user_id = client_login(client, monkeypatch)
-    add_songs(tmp_path, 1)
-    assert client.post("/api/play/song/1/pixeldrain", headers=bearer(key)).status_code == 204
+    add_songs(tmp_path, 2)
+    post, _ = fake_api([[package(10, song_charts(1))]])
+    gingerrush.refresh(post, sleep=lambda s: None)
+    for _ in range(3):
+        assert client.post("/api/play/song/1/pixeldrain", headers=bearer(key)).status_code == 204
+    # 패키지가 없는 곡은 기록하지 않음
+    assert client.post("/api/play/song/2/pixeldrain", headers=bearer(key)).status_code == 204
     with db_module.connect() as con, con.cursor() as cur:
         cur.execute("SELECT user_id, song_id, result FROM download_log")
+        # 같은 사용자·곡은 10분에 한 번
         assert cur.fetchall() == ((user_id, 1, "pixeldrain"),)
     assert client.post("/api/play/song/9/pixeldrain", headers=bearer(key)).status_code == 404
 

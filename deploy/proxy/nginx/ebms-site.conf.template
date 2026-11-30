@@ -121,18 +121,32 @@ server {
         proxy_pass http://ebms_${EBMS_NAME};
     }
 
-    # 곡 zip이 캐시에 있는지만 확인합니다(HEAD 전용). 있으면(HIT) VM이 바로 답하고 홈서버에 묻지 않습니다(티켓 차감 없음).
-    # 없으면 오리진이 pixeldrain 링크를 X-Ebms-Pixeldrain 헤더로 알려줍니다. GET을 열면 인증 없이 캐시된 곡 zip이 나가므로 막습니다.
+    # 곡 zip이 캐시에 있는지만 확인합니다(HEAD 전용). 홈서버에 로그인만 묻고(티켓·사용량 없음) 그 곡의 지금 sha256으로
+    # 캐시를 찾아, 있으면(HIT) 본문 없이 답합니다. 없으면 오리진이 pixeldrain 링크를 X-Ebms-Pixeldrain 헤더로 알려줍니다.
+    # GET을 열면 캐시된 곡 zip이 티켓 없이 나가므로 HEAD 말고는 모두 막습니다.
     location ~ ^/api/play/song/(?<ebms_probe_id>[0-9]+)/source$ {
         limit_req zone=ebms_api burst=100 nodelay;
-        if ($request_method != HEAD) {
-            return 405;
+        limit_except HEAD {
+            deny all;
         }
+        auth_request /_ebms_authz;
+        auth_request_set $ebms_sha256      $upstream_http_x_ebms_sha256;
+        auth_request_set $ebms_status      $upstream_http_x_ebms_status;
+        auth_request_set $ebms_detail      $upstream_http_x_ebms_detail;
+        auth_request_set $ebms_retry_after $upstream_http_x_ebms_retry_after;
+        error_page 403 = @ebms_denied;
+
         proxy_cache ebms;
-        proxy_cache_key "/api/play/song/$ebms_probe_id|$arg_sha256";
+        # 곡 zip 위치와 같은 키(인증에서 받은 지금 sha256). 클라이언트가 보낸 sha256은 쓰지 않습니다.
+        proxy_cache_key "/api/play/song/$ebms_probe_id|$ebms_sha256";
         proxy_cache_lock off;
         # 오리진의 답(링크)은 캐시하지 않습니다.
         proxy_no_cache 1;
+        # 캐시 HIT 응답에서 곡 zip 메타데이터는 내보내지 않습니다.
+        proxy_hide_header Content-Disposition;
+        proxy_hide_header ETag;
+        proxy_hide_header X-Content-SHA256;
+        proxy_hide_header Accept-Ranges;
         add_header X-Cache-Status $upstream_cache_status always;
         proxy_pass http://ebms_${EBMS_NAME};
     }
