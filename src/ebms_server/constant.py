@@ -98,6 +98,11 @@ TABLE_MAX_BYTES = 32 * 1024 * 1024
 TABLE_MATCH_MAX_HASHES = 20000
 # 등록한 난이도표를 모두 다시 읽는 주기(시간). 0이면 자동으로 다시 읽지 않습니다(관리자 페이지에서 직접).
 TABLE_REFRESH_HOURS = float(os.environ.get("EBMS_TABLE_REFRESH_HOURS", "24"))
+# gingerrush 색인(곡의 pixeldrain 링크, gingerrush.py)을 다시 받는 주기(시간). 0이면 자동으로 받지 않습니다(관리자 API로 직접).
+GINGERRUSH_REFRESH_HOURS = float(os.environ.get("EBMS_GINGERRUSH_REFRESH_HOURS", "24"))
+GINGERRUSH_API = os.environ.get("EBMS_GINGERRUSH_API", "https://gingerrush.com/api/v1").rstrip("/")
+# 곡마다 알려 줄 pixeldrain 패키지 수(차트가 많이 겹치는 순)
+GINGERRUSH_MAX_SOURCES = 2
 # 업로드 곡을 폴더(디렉토리) 단위로 관리합니다(staging). 곡 폴더 이름이 같은 기존 곡이 있으면 그 곡에 더하고(일부 파일만 든
 # 패치도 그대로 반영), 없으면 차트가 겹치거나 비슷한 곡이 있어도 다른 폴더의 곡에 자동으로 합치지 않고 새 곡으로 넣습니다
 # (후보로만 보여 줌). 0이면 이전 방식(겹치는 차트·비슷한 곡 판정으로 다른 폴더 곡에도 더함).

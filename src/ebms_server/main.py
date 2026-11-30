@@ -8,7 +8,7 @@ import urllib.parse
 from contextlib import asynccontextmanager
 
 from .db import Database
-from . import admin, api_keys, audit, auth, constant, downloads, home, importer, mcp, notices, policies, pre_rebalance, preview, proxy, retention, staging, tables
+from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, policies, pre_rebalance, preview, proxy, retention, staging, tables
 from .templating import templates
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
@@ -207,12 +207,16 @@ async def lifespan(app: FastAPI):
     retention_stop = retention.start()
     # 등록한 난이도표를 주기적으로 다시 읽는다(새로 실린 곡)
     tables_stop = tables.start()
+    # gingerrush 색인(곡의 pixeldrain 링크)을 주기적으로 다시 받는다
+    gingerrush_stop = gingerrush.start()
     yield
     store_stop.set()
     if retention_stop is not None:
         retention_stop.set()
     if tables_stop is not None:
         tables_stop.set()
+    if gingerrush_stop is not None:
+        gingerrush_stop.set()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -237,6 +241,7 @@ app.mount("/table", TableStaticFiles(directory=constant.TABLE_PAGE_DIR), name="t
 app.include_router(auth.router)
 app.include_router(downloads.router)
 app.include_router(proxy.router)
+app.include_router(gingerrush.router)
 app.include_router(admin.router)
 app.include_router(api_keys.router)
 app.include_router(mcp.router)

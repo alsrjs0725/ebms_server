@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingRes
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from . import audit, auth, cache, conflicts, constant, db, download_log, downloads, importer, logs, media_match, quota, staging
+from . import audit, auth, cache, conflicts, constant, db, download_log, downloads, gingerrush, importer, logs, media_match, quota, staging
 from .accounts import User
 from .templating import templates
 
@@ -539,6 +539,20 @@ def detach_charts(song_id: int, body: ChartDetach, admin: Annotated[User, Depend
         raise HTTPException(status_code=404, detail="song not found")
     logger.info(f"song {song_id} charts detached by {admin.id}: {result} reason={reason!r}")
     return result
+
+
+@router.get("/api/admin/gingerrush")
+def get_gingerrush(admin: Annotated[User, Depends(web_admin)]):
+    """gingerrush 색인(곡의 pixeldrain 링크) 상태와 저장된 패키지 수."""
+    return {**gingerrush.status, "stored_packages": gingerrush.package_count()}
+
+
+@router.post("/api/admin/gingerrush/refresh")
+def refresh_gingerrush(admin: Annotated[User, Depends(web_admin)]):
+    """gingerrush 색인을 지금 다시 받기 시작합니다(수 분). 결과는 GET /api/admin/gingerrush."""
+    if gingerrush.kick():
+        logger.info(f"gingerrush index refresh started by {admin.id}")
+    return get_gingerrush(admin)
 
 
 # 노트 없는 차트(BLANK 차분) 전수검사. 차트 수에 비례해 오래 걸리므로 백그라운드로 돌리고 결과를 둡니다.

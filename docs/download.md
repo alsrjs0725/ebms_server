@@ -15,6 +15,8 @@
 | 사전 | GET `/api/pre/sizes` | 차트·사전 청크별 SHA-256과 크기. 클라이언트가 동기화 전에 받을 용량을 계산합니다 |
 | 사전 | GET `/api/pre/song/{song_id}/file?path=<zip 안 경로>` | 사전 청크가 아직 없을 때 쓰는 대체 경로. 곡의 사전 파일 하나를 압축을 풀어 보냅니다. `ETag`/`If-None-Match` 지원. `kind`가 `pre`가 아니면 `403` `not a pre-download file`, 없으면 `404`, 지운 곡(결번)이면 `410` |
 | 플레이 | GET `/api/play/song/{song_id}` | 곡 zip 전체(Range 이어받기 지원). 본문을 보낼 때 티켓 1개 |
+| 플레이 | HEAD `/api/play/song/{song_id}/source?sha256=<곡 zip sha256>` | 곡 zip을 어디서 받을지(티켓 없음). 아래 "받을 곳 고르기" |
+| 플레이 | POST `/api/play/song/{song_id}/pixeldrain` | pixeldrain에서 받아 썼다는 보고. 다운로드 기록에 `pixeldrain`으로만 남기고 티켓은 쓰지 않음(`204`) |
 
 **사전/플레이 판정**: 곡을 등록할 때(기존 곡에 파일을 더하면 다시) 정합니다. 다음은 `pre`, 나머지(키음, BGA 등)는 `play`입니다.
 - 차트 파일
@@ -31,6 +33,13 @@
 **플레이 티켓**: 곡 1개당 1개를 쓰고, 차감 후 `grant_seconds`(기본 30분) 동안 같은 곡은 다시 받아도(Range 이어받기 포함) 차감하지 않습니다. 티켓은 `refill_seconds`(기본 60초)마다 1개씩 `max_tickets`(기본 5개)까지 찹니다. 티켓이 없으면 `429` + `Retry-After: <다음 티켓까지 초>` + `{"detail": "no download ticket"}`입니다. `304`·`416`·`404`·`410`은 차감하지 않습니다.
 
 **사전 다운로드 사용량**: 보낼 바이트(Range면 그 길이, 매니페스트는 gzip이면 압축된 크기)를 요청 때 월별로 더하므로 중간에 끊긴 다운로드도 다 받은 것으로 셉니다. 월 경계는 KST 1일 0시입니다. 이번 달 사용량이 `pre_monthly_bytes`(기본 10GB)를 넘었으면 끊지 않고 연결마다 `pre_throttled_kbps`(기본 500Kbps)로 감속합니다. 해시 목록(`/hash`, `/charthash`, `/assethash`, `/sizes`)은 세지 않습니다. 첫 동기화는 모든 곡의 사전 파일을 받으므로 곡이 많으면 한 번에 한도를 넘을 수 있고, 넘은 뒤에는 감속된 속도로 마저 받습니다.
+
+**받을 곳 고르기(pixeldrain)**: 클라이언트는 곡 zip을 받기 전에 `HEAD /api/play/song/{id}/source?sha256=…`로 묻습니다.
+1. 캐싱 프록시(VM)에 그 곡 zip(같은 sha256)이 캐시돼 있으면 프록시가 홈서버에 묻지 않고 `200` + `X-Cache-Status: HIT`로 답합니다. 클라이언트는 `/api/play/song/{id}`로 받습니다(캐시에서 나감, 티켓 1개).
+2. 아니면 서버가 `204` + `X-Ebms-Pixeldrain: [{"name","size","url"}]`(ASCII JSON)로 곡 차트와 많이 겹치는 gingerrush 패키지를 `GINGERRUSH_MAX_SOURCES`(2)개까지 알려줍니다. 클라이언트는 자기 IP의 pixeldrain 무료 할당량이 남았으면 7z를 받아 매니페스트와 크기·CRC가 같은 파일만 씁니다. 플레이 파일을 다 채우면 티켓을 쓰지 않습니다.
+3. 둘 다 아니거나 패키지 내용이 곡 zip과 달라 다 채우지 못하면 `/api/play/song/{id}`로 받습니다(티켓 1개).
+
+gingerrush 색인(패키지 링크·차트 sha256)은 `gingerrush_package`·`gingerrush_chart` 테이블에 두고 `EBMS_GINGERRUSH_REFRESH_HOURS`(기본 24, 0이면 끔)마다 gingerrush 공개 API에서 통째로 다시 받습니다(약 200쪽, 쪽마다 2초 쉼). 색인이 비어 있으면 서버 시작 10분 뒤 처음 받습니다. 관리자는 `GET /api/admin/gingerrush`(상태), `POST /api/admin/gingerrush/refresh`(지금 받기)를 씁니다. pixeldrain이 아닌 링크와 금지(banned) 패키지는 버립니다.
 
 캐싱 리버스 프록시([proxy.md](proxy.md)) 뒤에서도 규칙은 같습니다(차감·사용량은 프록시가 묻는 `/api/proxy/authz`에서 셈).
 

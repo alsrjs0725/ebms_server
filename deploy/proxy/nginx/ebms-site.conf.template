@@ -121,6 +121,22 @@ server {
         proxy_pass http://ebms_${EBMS_NAME};
     }
 
+    # 곡 zip이 캐시에 있는지만 확인합니다(HEAD 전용). 있으면(HIT) VM이 바로 답하고 홈서버에 묻지 않습니다(티켓 차감 없음).
+    # 없으면 오리진이 pixeldrain 링크를 X-Ebms-Pixeldrain 헤더로 알려줍니다. GET을 열면 인증 없이 캐시된 곡 zip이 나가므로 막습니다.
+    location ~ ^/api/play/song/(?<ebms_probe_id>[0-9]+)/source$ {
+        limit_req zone=ebms_api burst=100 nodelay;
+        if ($request_method != HEAD) {
+            return 405;
+        }
+        proxy_cache ebms;
+        proxy_cache_key "/api/play/song/$ebms_probe_id|$arg_sha256";
+        proxy_cache_lock off;
+        # 오리진의 답(링크)은 캐시하지 않습니다.
+        proxy_no_cache 1;
+        add_header X-Cache-Status $upstream_cache_status always;
+        proxy_pass http://ebms_${EBMS_NAME};
+    }
+
     # 로그인·세션 발급은 더 엄격하게
     location ~ ^/(auth/|login|api/auth/) {
         limit_req zone=ebms_login burst=20 nodelay;

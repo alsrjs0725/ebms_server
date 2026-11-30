@@ -26,6 +26,8 @@ API 버전 3에서 사전 청크(`/api/pre/assethash`, `/api/pre/asset/{chunk_id
 | GET | `/api/pre/manifest/{chunk_id}` | 곡 매니페스트 (JSON) |
 | GET | `/api/pre/song/{song_id}/file?path=` | 곡의 사전 파일 하나 |
 | GET | `/api/play/song/{song_id}` | 곡 zip 다운로드 (티켓) |
+| HEAD | `/api/play/song/{song_id}/source?sha256=` | 곡 zip을 받을 곳(프록시 캐시 HIT 또는 pixeldrain 링크, [download.md](download.md)) |
+| POST | `/api/play/song/{song_id}/pixeldrain` | pixeldrain에서 받았다는 보고(기록만, 티켓 없음) |
 
 ## 파일 다운로드 공통 헤더
 

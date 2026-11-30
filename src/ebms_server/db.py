@@ -390,6 +390,26 @@ SCHEMA = [
             PRIMARY KEY (song_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin
     """,
+    # gingerrush 색인(gingerrush.py). 곡을 pixeldrain에서 받을 수 있게 패키지 링크와 패키지에 든 차트 sha256을 둡니다.
+    # 색인을 다시 받을 때마다 통째로 바꿉니다.
+    """
+        CREATE TABLE IF NOT EXISTS gingerrush_package(
+            id INT UNSIGNED NOT NULL,
+            file_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '',
+            size BIGINT UNSIGNED NOT NULL,
+            url VARCHAR(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+
+            PRIMARY KEY (id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin
+    """,
+    """
+        CREATE TABLE IF NOT EXISTS gingerrush_chart(
+            sha256 CHAR(64) NOT NULL,
+            package_id INT UNSIGNED NOT NULL,
+
+            PRIMARY KEY (sha256, package_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin
+    """,
 ]
 
 # 사전 청크 재배치(pre_rebalance.py) 전 버전에서 만든 테이블에 없는 컬럼·인덱스. 서버 시작 때 더합니다.
