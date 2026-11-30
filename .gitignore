@@ -20,3 +20,6 @@ var/import/
 var/staged/
 
 var/ebms.db
+# 루트에 만든 테스트 영상
+/*.mp4
+/*.mpg

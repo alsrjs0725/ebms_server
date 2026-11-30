@@ -32,6 +32,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write      # 빌드 증명(attestation) 서명
+      attestations: write
     outputs:
       ref: ${{ env.IMAGE }}:sha-${{ github.sha }}
     steps:
@@ -48,7 +50,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -57,6 +60,13 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # 이 저장소의 이 커밋에서 빌드한 이미지라는 증명을 GHCR에 함께 올립니다.
+      # 확인: gh attestation verify oci://ghcr.io/alsrjs0725/ebms_server:<태그> -R alsrjs0725/ebms_server
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
 
   # 테스트가 통과한 이미지에만 단계 태그를 붙입니다(다시 빌드하지 않고 manifest만 복사).
   publish:
