@@ -98,8 +98,9 @@ TABLE_MAX_BYTES = 32 * 1024 * 1024
 TABLE_MATCH_MAX_HASHES = 20000
 # 등록한 난이도표를 모두 다시 읽는 주기(시간). 0이면 자동으로 다시 읽지 않습니다(관리자 페이지에서 직접).
 TABLE_REFRESH_HOURS = float(os.environ.get("EBMS_TABLE_REFRESH_HOURS", "24"))
-# gingerrush 색인(곡의 pixeldrain 링크, gingerrush.py)을 다시 받는 주기(시간). 0이면 자동으로 받지 않습니다(관리자 API로 직접).
-GINGERRUSH_REFRESH_HOURS = float(os.environ.get("EBMS_GINGERRUSH_REFRESH_HOURS", "24"))
+# gingerrush 색인(곡의 pixeldrain 링크, gingerrush.py)을 다시 받는 주기(시간, 기본 30일). 자주 바뀌지 않는 자료라 길게 둡니다.
+# 0이면 자동으로 받지 않습니다(관리자 페이지 난이도표 화면의 "지금 갱신"으로 직접).
+GINGERRUSH_REFRESH_HOURS = float(os.environ.get("EBMS_GINGERRUSH_REFRESH_HOURS", "720"))
 GINGERRUSH_API = os.environ.get("EBMS_GINGERRUSH_API", "https://gingerrush.com/api/v1").rstrip("/")
 # 곡마다 알려 줄 pixeldrain 패키지 수(차트가 많이 겹치는 순)
 GINGERRUSH_MAX_SOURCES = 2

@@ -10,7 +10,7 @@
 있으면(HIT) 바로 답하고(deploy/proxy/npm/advanced.conf), 없으면 서버까지 와서 여기서 pixeldrain 링크를
 X-Ebms-Pixeldrain 헤더(JSON)로 알려줍니다. 프록시가 없으면 서버가 바로 답하므로 항상 캐시 없음입니다.
 
-색인은 gingerrush 공개 API(files/selectList)를 GINGERRUSH_REFRESH_HOURS마다 통째로 다시 받습니다.
+색인은 gingerrush 공개 API(files/selectList)를 GINGERRUSH_REFRESH_HOURS(기본 30일)마다, 또는 관리자가 누를 때 통째로 다시 받습니다.
 곡과 패키지는 차트 sha256으로 잇고, 곡 차트와 많이 겹치는 패키지부터 알려줍니다.
 """
 import json
@@ -164,6 +164,11 @@ def package_count() -> int:
     with db.connect() as con, con.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM gingerrush_package")
         return cur.fetchone()[0]
+
+
+def summary() -> dict:
+    """관리자 화면용 상태. 받는 중·마지막 결과(이번 실행 기준)와 저장된 패키지 수."""
+    return {**status, "stored_packages": package_count(), "refresh_hours": constant.GINGERRUSH_REFRESH_HOURS}
 
 
 def start() -> threading.Event | None:

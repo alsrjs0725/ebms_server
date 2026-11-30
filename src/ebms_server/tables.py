@@ -30,7 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import auth, constant, db, pre_rebalance
+from . import auth, constant, db, gingerrush, pre_rebalance
 from .accounts import User
 from .admin import _forbidden, web_admin
 from .auth import current_user
@@ -442,7 +442,12 @@ def tables_page(
     return templates.TemplateResponse(
         request=request,
         name="pages/admin_tables.html",
-        context={"user": session[0], "tables": list_tables(), "refresh_hours": constant.TABLE_REFRESH_HOURS},
+        context={
+            "user": session[0],
+            "tables": list_tables(),
+            "refresh_hours": constant.TABLE_REFRESH_HOURS,
+            "gingerrush": gingerrush.summary(),
+        },
     )
 
 

@@ -544,7 +544,7 @@ def detach_charts(song_id: int, body: ChartDetach, admin: Annotated[User, Depend
 @router.get("/api/admin/gingerrush")
 def get_gingerrush(admin: Annotated[User, Depends(web_admin)]):
     """gingerrush 색인(곡의 pixeldrain 링크) 상태와 저장된 패키지 수."""
-    return {**gingerrush.status, "stored_packages": gingerrush.package_count()}
+    return gingerrush.summary()
 
 
 @router.post("/api/admin/gingerrush/refresh")

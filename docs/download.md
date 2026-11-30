@@ -39,7 +39,7 @@
 2. 아니면 서버가 `204` + `X-Ebms-Pixeldrain: [{"name","size","url"}]`(ASCII JSON)로 곡 차트와 많이 겹치는 gingerrush 패키지를 `GINGERRUSH_MAX_SOURCES`(2)개까지 알려줍니다. 클라이언트는 자기 IP의 pixeldrain 무료 할당량이 남았으면 7z를 받아 매니페스트와 크기·CRC가 같은 파일만 씁니다. 플레이 파일을 다 채우면 티켓을 쓰지 않습니다.
 3. 둘 다 아니거나 패키지 내용이 곡 zip과 달라 다 채우지 못하면 `/api/play/song/{id}`로 받습니다(티켓 1개).
 
-gingerrush 색인(패키지 링크·차트 sha256)은 `gingerrush_package`·`gingerrush_chart` 테이블에 두고 `EBMS_GINGERRUSH_REFRESH_HOURS`(기본 24, 0이면 끔)마다 gingerrush 공개 API에서 통째로 다시 받습니다(약 200쪽, 쪽마다 2초 쉼). 색인이 비어 있으면 서버 시작 10분 뒤 처음 받습니다. 관리자는 `GET /api/admin/gingerrush`(상태), `POST /api/admin/gingerrush/refresh`(지금 받기)를 씁니다. pixeldrain이 아닌 링크와 금지(banned) 패키지는 버립니다.
+gingerrush 색인(패키지 링크·차트 sha256)은 `gingerrush_package`·`gingerrush_chart` 테이블에 두고 `EBMS_GINGERRUSH_REFRESH_HOURS`(기본 720 = 30일, 0이면 끔)마다 gingerrush 공개 API에서 통째로 다시 받습니다(약 200쪽, 쪽마다 2초 쉼). 색인이 비어 있으면 서버 시작 10분 뒤 처음 받습니다. 관리자 페이지 난이도표 화면에 상태와 "지금 갱신" 버튼이 있습니다(API: `GET /api/admin/gingerrush`, `POST /api/admin/gingerrush/refresh`). pixeldrain이 아닌 링크와 금지(banned) 패키지는 버립니다.
 
 캐싱 리버스 프록시([proxy.md](proxy.md)) 뒤에서도 규칙은 같습니다(차감·사용량은 프록시가 묻는 `/api/proxy/authz`에서 셈).
 

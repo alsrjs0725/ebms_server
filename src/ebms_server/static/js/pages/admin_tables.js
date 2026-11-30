@@ -42,3 +42,6 @@ document.querySelectorAll("tr[data-id]").forEach((row) => {
         busy(del, () => send("DELETE", url));
     });
 });
+
+const gingerrush = document.querySelector("[data-gingerrush-refresh]");
+gingerrush?.addEventListener("click", () => busy(gingerrush, () => send("POST", "/api/admin/gingerrush/refresh")));

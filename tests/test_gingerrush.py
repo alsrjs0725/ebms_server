@@ -118,3 +118,7 @@ def test_admin_status(client, monkeypatch):
     r = client.post("/api/admin/gingerrush/refresh")
     assert r.status_code == 200
     assert r.json()["stored_packages"] == 0
+    assert r.json()["refresh_hours"] == 720
+    page = client.get("/admin/tables")
+    assert page.status_code == 200
+    assert "data-gingerrush-refresh" in page.text and "30.0일마다" in page.text

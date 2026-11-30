@@ -58,6 +58,23 @@
 {% else %}
 <p class="text-muted">등록한 난이도표가 없습니다.</p>
 {% endif %}
+
+<h2 class="h5 mt-5">gingerrush 색인 (pixeldrain 다운로드)</h2>
+<p class="text-muted small">
+    VM 캐시에 없는 곡을 클라이언트가 gingerrush 패키지(pixeldrain)에서 받을 수 있게, 패키지 링크와 패키지에 든 차트 sha256을 저장합니다.
+    {% if gingerrush.refresh_hours > 0 %}{{ (gingerrush.refresh_hours / 24) | round(1) }}일마다 자동으로 다시 받습니다.{% else %}자동으로 다시 받지 않습니다.{% endif %}
+    다시 받는 데 몇 분 걸립니다.
+</p>
+<div class="d-flex align-items-center gap-3 mb-4" id="gingerrush">
+    <span>저장된 패키지 <strong>{{ gingerrush.stored_packages }}</strong>개</span>
+    <span class="small">
+        {% if gingerrush.state == "running" %}<span class="text-primary">받는 중…</span>
+        {% elif gingerrush.state == "failed" %}<span class="text-danger text-break">실패: {{ gingerrush.error }}</span>
+        {% elif gingerrush.state == "done" %}<span data-time="{{ gingerrush.finished_at }}"></span> 갱신
+        {% endif %}
+    </span>
+    <button class="btn btn-sm btn-outline-primary" type="button" data-gingerrush-refresh {% if gingerrush.state == "running" %}disabled{% endif %}>지금 갱신</button>
+</div>
 {% endblock %}
 
 {% block scripts %}
