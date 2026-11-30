@@ -2,7 +2,7 @@
 
 클라이언트는 곡 zip을 이 순서로 받습니다(ebms_client fetch.rs).
 1. 캐싱 프록시(VM)에 곡 zip이 캐시돼 있으면 프록시에서 받습니다(지금과 같이 티켓 차감).
-2. 아니면 클라이언트의 pixeldrain 무료 할당량이 남았을 때 gingerrush 패키지(7z)를 pixeldrain에서 받습니다.
+2. 아니면 클라이언트의 pixeldrain 무료 할당량이 남았을 때 티켓 1개를 쓰고(POST …/pixeldrain) gingerrush 패키지(7z)를 pixeldrain에서 받습니다.
    받은 7z에서 매니페스트와 크기·CRC가 같은 파일만 쓰고, 플레이 파일이 하나라도 모자라면 3으로 넘어갑니다.
 3. 둘 다 아니면 예전처럼 서버에서 받습니다(프록시가 채움).
 
@@ -27,7 +27,7 @@ from typing import Annotated, Callable
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
-from . import constant, db, download_log, proxy
+from . import constant, db, download_log, proxy, quota
 from .accounts import User
 from .auth import current_user
 
@@ -52,8 +52,6 @@ MAX_URL_LENGTH = 512
 MAX_NAME_LENGTH = 120
 MAX_ERROR_LENGTH = 300
 SOURCE_HEADER = "X-Ebms-Pixeldrain"
-# pixeldrain 보고를 같은 사용자·곡에 대해 다시 기록하지 않는 시간(초)
-REPORT_DEDUP_SECONDS = 600
 _SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 _URL_SAFE_RE = re.compile(r"[\x21-\x7e]+")
 _NAME_UNSAFE_RE = re.compile(r"[\x00-\x1f\x7f/\\]")
@@ -287,22 +285,19 @@ def song_source(song_id: int, user: Annotated[User, Depends(current_user)]):
 
 
 @router.post("/api/play/song/{song_id}/pixeldrain")
-def report_pixeldrain(song_id: int, user: Annotated[User, Depends(current_user)]):
-    """클라이언트가 pixeldrain에서 곡을 받아 썼다고 알립니다. 다운로드 기록에만 남기고 티켓은 쓰지 않습니다.
-    같은 사용자·곡은 REPORT_DEDUP_SECONDS 안에 한 번만 남깁니다."""
+def claim_pixeldrain(song_id: int, user: Annotated[User, Depends(current_user)]):
+    """클라이언트가 곡을 pixeldrain에서 받기 직전에 부릅니다. 서버에서 받을 때와 같이 티켓 1개를 씁니다
+    (grant_seconds 안의 같은 곡은 재차감 없음, 그래서 pixeldrain이 실패해 서버로 넘어가도 두 번 쓰지 않음).
+    티켓이 없으면 429 + Retry-After, 알려 줄 패키지가 없는 곡이면 404이고 둘 다 차감하지 않습니다."""
     if db.Database().get_song_files(song_id) is None:
         status_code, detail = proxy.missing_song(song_id)
         raise HTTPException(status_code=status_code, detail=detail)
-    # 알려 줄 패키지가 없는 곡이거나 방금 기록했으면 남기지 않습니다(기록 부풀리기 방지).
-    if sources(song_id) and not _recently_reported(user.id, song_id):
-        download_log.record(user.id, song_id, "pixeldrain")
+    if not sources(song_id):
+        raise HTTPException(status_code=404, detail="no pixeldrain source")
+    try:
+        charged = quota.charge_play(user.id, song_id)
+    except quota.NoTicket as e:
+        download_log.record(user.id, song_id, "no_ticket")
+        raise HTTPException(status_code=429, detail="no download ticket", headers={"Retry-After": str(e.retry_after)})
+    download_log.record(user.id, song_id, "pixeldrain" if charged else "pixeldrain_free")
     return Response(status_code=204)
-
-
-def _recently_reported(user_id: str, song_id: int) -> bool:
-    with db.connect() as con, con.cursor() as cur:
-        cur.execute(
-            "SELECT 1 FROM download_log WHERE user_id = %s AND song_id = %s AND result = %s AND at >= %s LIMIT 1",
-            (user_id, song_id, "pixeldrain", int(time.time()) - REPORT_DEDUP_SECONDS),
-        )
-        return cur.fetchone() is not None

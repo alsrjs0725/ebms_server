@@ -127,21 +127,29 @@ def test_source_without_index(tmp_path, client, monkeypatch):
     assert json.loads(r.headers["x-ebms-pixeldrain"]) == []
 
 
-def test_report_pixeldrain_logs_without_ticket(tmp_path, client, monkeypatch):
+def test_claim_pixeldrain_uses_ticket(tmp_path, client, monkeypatch):
     key, user_id = client_login(client, monkeypatch)
-    add_songs(tmp_path, 2)
-    post, _ = fake_api([[package(10, song_charts(1))]])
+    add_songs(tmp_path, 7)
+    post, _ = fake_api([[package(10 + i, song_charts(i + 1)) for i in range(6)]])
     gingerrush.refresh(post, sleep=lambda s: None)
-    for _ in range(3):
-        assert client.post("/api/play/song/1/pixeldrain", headers=bearer(key)).status_code == 204
-    # 패키지가 없는 곡은 기록하지 않음
-    assert client.post("/api/play/song/2/pixeldrain", headers=bearer(key)).status_code == 204
-    with db_module.connect() as con, con.cursor() as cur:
-        cur.execute("SELECT user_id, song_id, result FROM download_log")
-        # 같은 사용자·곡은 10분에 한 번
-        assert cur.fetchall() == ((user_id, 1, "pixeldrain"),)
-    assert client.post("/api/play/song/9/pixeldrain", headers=bearer(key)).status_code == 404
+    h = bearer(key)
 
+    assert client.post("/api/play/song/1/pixeldrain", headers=h).status_code == 204
+    # 같은 곡은 grant 안이라 재차감 없음(pixeldrain 실패 뒤 서버에서 받아도 마찬가지)
+    assert client.post("/api/play/song/1/pixeldrain", headers=h).status_code == 204
+    assert client.get("/api/play/song/1", headers=h).status_code == 200
+    assert client.get("/api/me", headers=h).json()["tickets"]["available"] == 4
+    # 패키지 없는 곡은 404, 차감 없음
+    assert client.post("/api/play/song/7/pixeldrain", headers=h).status_code == 404
+    for song in range(2, 6):
+        assert client.post(f"/api/play/song/{song}/pixeldrain", headers=h).status_code == 204
+    r = client.post("/api/play/song/6/pixeldrain", headers=h)
+    assert r.status_code == 429 and int(r.headers["retry-after"]) > 0
+    with db_module.connect() as con, con.cursor() as cur:
+        cur.execute("SELECT song_id, result FROM download_log WHERE user_id = %s ORDER BY id", (user_id,))
+        rows = cur.fetchall()
+    assert rows[:3] == ((1, "pixeldrain"), (1, "pixeldrain_free"), (1, "free"))
+    assert rows[-1] == (6, "no_ticket")
 
 def test_page_retries(monkeypatch):
     attempts = []
