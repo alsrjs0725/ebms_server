@@ -148,6 +148,8 @@ def mock_pymysql_if_no_mysql(monkeypatch, tmp_path):
     import ebms_server.db as db_module
     import ebms_server.constant as constant
     monkeypatch.setattr(constant, "TMP_DIR", tmp_path / "var_tmp")
+    # 테스트 차트는 대부분 노트 없는 짧은 차트라 BLANK 차분 빼기를 끕니다(test_blank_charts.py에서 켬).
+    monkeypatch.setattr(db_module, "SKIP_BLANK_CHARTS", False)
     constant.TMP_DIR.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(constant, "UNUSED_DIR", tmp_path / "var_unused")
     monkeypatch.setattr(constant, "STAGED_DIR", tmp_path / "var_staged")

@@ -374,10 +374,13 @@ def _make_unit(unit_id: str, pack: pathlib.Path, name: str, folder: str) -> dict
     """묶어 둔 곡(pack)의 정보. 차트는 곡 폴더 바로 아래의 차트 파일입니다(db.chart_files와 같음)."""
     with zipfile.ZipFile(pack) as zf:
         files = sorted((i for i in zf.infolist() if not i.is_dir()), key=lambda i: i.filename)
-        charts = [
-            _chart_info(i.filename, zf.read(i)) for i in files
+        contents = {
+            i.filename: zf.read(i) for i in files
             if "/" not in i.filename and pathlib.PurePath(i.filename).suffix.lower() in constant.BMS_FORMAT
-        ]
+        }
+    # 노트 없는 차트(BLANK 차분)는 등록하지 않으므로(db.song_dir_entries) 차트로 보이지 않고 blank에만 적습니다.
+    blank = sorted(p for p, c in contents.items() if db.SKIP_BLANK_CHARTS and db.is_blank_chart(c))
+    charts = [_chart_info(p, c) for p, c in contents.items() if p not in blank]
     errors = [f"{chart['path']}: {chart['error']}" for chart in charts if chart.get("error")]
     return {
         "id": unit_id,
@@ -386,6 +389,7 @@ def _make_unit(unit_id: str, pack: pathlib.Path, name: str, folder: str) -> dict
         "files": len(files),
         "size": sum(i.file_size for i in files),
         "charts": charts,
+        "blank": blank,
         "target": "auto",
         "suggestion": None,
         "result": None,
@@ -777,7 +781,8 @@ class _Writer:
             return
         if not unit["charts"]:
             shutil.rmtree(work, ignore_errors=True)
-            self.error(folder, "곡에 넣을 수 있는 차트 파일이 없습니다.")
+            blank = " (노트 없는 BLANK 차분만 있음)" if unit["blank"] else ""
+            self.error(folder, f"곡에 넣을 수 있는 차트 파일이 없습니다.{blank}")
             return
         self.stage["units"].append(unit)
         if unit["error"]:

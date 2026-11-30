@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import mimetypes
+import threading
 import time
 import urllib.parse
 from typing import Annotated
@@ -538,6 +539,93 @@ def detach_charts(song_id: int, body: ChartDetach, admin: Annotated[User, Depend
         raise HTTPException(status_code=404, detail="song not found")
     logger.info(f"song {song_id} charts detached by {admin.id}: {result} reason={reason!r}")
     return result
+
+
+# 노트 없는 차트(BLANK 차분) 전수검사. 차트 수에 비례해 오래 걸리므로 백그라운드로 돌리고 결과를 둡니다.
+_blank_scan: dict = {"state": "idle", "started_at": None, "finished_at": None, "charts": None, "error": None}
+_blank_scan_lock = threading.Lock()
+
+
+def _run_blank_scan() -> None:
+    try:
+        charts = db.Database().blank_charts()
+        _blank_scan.update(state="done", charts=charts, error=None)
+        logger.info(f"blank chart scan: found {len(charts)} charts")
+    except Exception as e:
+        logger.exception("blank chart scan failed")
+        _blank_scan.update(state="failed", error=str(e))
+    _blank_scan["finished_at"] = int(time.time())
+
+
+@router.post("/api/admin/charts/blank/scan")
+def scan_blank_charts(admin: Annotated[User, Depends(web_admin)]):
+    """곡에 붙은 모든 차트에서 노트 없는 차트를 찾기 시작합니다. 결과는 GET /api/admin/charts/blank."""
+    with _blank_scan_lock:
+        if _blank_scan["state"] != "running":
+            _blank_scan.update(state="running", started_at=int(time.time()), finished_at=None, error=None)
+            threading.Thread(target=_run_blank_scan, name="blank-chart-scan", daemon=True).start()
+            logger.info(f"blank chart scan started by {admin.id}")
+    return get_blank_charts(admin)
+
+
+@router.get("/api/admin/charts/blank")
+def get_blank_charts(admin: Annotated[User, Depends(web_admin)]):
+    """노트 없는 차트 검사 상태와 결과. charts마다 song_charts == 같은 곡에서 찾은 수면 곡의 차트가 모두 BLANK입니다."""
+    charts = _blank_scan["charts"]
+    result = {k: v for k, v in _blank_scan.items() if k != "charts"}
+    if charts is not None:
+        found: dict[int, int] = {}
+        for item in charts:
+            found[item["song_id"]] = found.get(item["song_id"], 0) + 1
+        result["charts"] = [dict(item, all_blank=found[item["song_id"]] == item["song_charts"]) for item in charts]
+        result["songs"] = len(found)
+    return result
+
+
+class BlankDetach(BaseModel):
+    # 뗄 차트(sha256). 마지막 검사 결과에 있는 것만 뗍니다.
+    charts: list[str]
+    # 곡의 차트가 모두 BLANK면 모두 떼고 곡을 사용 중지합니다. 아니면 그 곡은 건너뜁니다.
+    unuse_empty: bool = False
+
+
+@router.post("/api/admin/charts/blank/detach")
+def detach_blank_charts(body: BlankDetach, admin: Annotated[User, Depends(web_admin)]):
+    """검사에서 찾은 노트 없는 차트를 곡에서 뗍니다(곡 zip에서도 뺌, db.detach_charts). 곡마다 따로 처리하고
+    {"detached": [{song_id, charts}], "unused": [곡 번호], "skipped": [{song_id, reason}]}을 반환합니다."""
+    if _blank_scan["state"] != "done" or _blank_scan["charts"] is None:
+        raise HTTPException(status_code=409, detail="먼저 검사를 끝내세요(POST /api/admin/charts/blank/scan).")
+    wanted = set(body.charts)
+    by_song: dict[int, list[str]] = {}
+    for item in _blank_scan["charts"]:
+        if item["chart"] in wanted:
+            by_song.setdefault(item["song_id"], []).append(item["chart"])
+    unknown = wanted - {c for ids in by_song.values() for c in ids}
+    database = db.Database()
+    detached, unused, skipped = [], [], [{"chart": c, "reason": "검사 결과에 없음"} for c in sorted(unknown)]
+    for song_id, chart_ids in sorted(by_song.items()):
+        reason = "노트 없는 차트(BLANK 차분)"
+        try:
+            detail = get_song_detail(song_id)
+            if detail is None:
+                skipped.append({"song_id": song_id, "reason": "곡 없음"})
+                continue
+            all_blank = {c["sha256"] for c in detail["charts"]} <= set(chart_ids)
+            if all_blank and not body.unuse_empty:
+                skipped.append({"song_id": song_id, "reason": "곡의 차트가 모두 BLANK"})
+                continue
+            result = database.detach_charts(song_id, chart_ids, timeout=DELETE_LOCK_TIMEOUT, allow_all=all_blank)
+            if result is None:
+                skipped.append({"song_id": song_id, "reason": "곡 없음"})
+                continue
+            detached.append({"song_id": song_id, "charts": result["detached"]})
+            if all_blank:
+                database.delete_song(song_id, reason, admin.id, timeout=DELETE_LOCK_TIMEOUT)
+                unused.append(song_id)
+        except (TimeoutError, ValueError) as e:
+            skipped.append({"song_id": song_id, "reason": str(e) or "곡 임포트가 진행 중"})
+    logger.info(f"blank charts detached by {admin.id}: detached={detached} unused={unused} skipped={skipped}")
+    return {"detached": detached, "unused": unused, "skipped": skipped}
 
 
 class SongSplit(BaseModel):
