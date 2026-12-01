@@ -28,10 +28,12 @@ SECRET_HEADER = "x-ebms-proxy-secret"
 EXPECT_SHA256_HEADER = "x-ebms-expect-sha256"
 
 # 프록시가 캐시하는 경로 -> (테이블, 종류). 종류 pre는 사용량을 기록하고, play는 티켓을 씁니다.
+# source는 곡 zip이 캐시에 있는지 보는 경로(gingerrush.py)로, 로그인만 확인하고 캐시 키의 sha256을 알려줍니다.
 CACHED_ROUTES = (
     (re.compile(r"/api/pre/chart/(\d+)"), "chart", "pre"),
     (re.compile(r"/api/pre/asset/(\d+)"), "pre_chunk", "pre"),
     (re.compile(r"/api/play/song/(\d+)"), "song", "play"),
+    (re.compile(r"/api/play/song/(\d+)/source"), "song", "source"),
 )
 
 
@@ -109,7 +111,8 @@ def authorize(request: Request) -> Response:
     if file is None:
         if table == "song":
             status, detail = missing_song(row_id)
-            download_log.record(user.id, row_id, download_log.failure_result(status))
+            if kind == "play":
+                download_log.record(user.id, row_id, download_log.failure_result(status))
             return _deny(status, detail)
         return _deny(404, "File not found")
     # 권한만 묻는 요청이라 열어 둔 파일은 바로 닫습니다.
@@ -117,6 +120,9 @@ def authorize(request: Request) -> Response:
     etag = f'"{file.sha256}"'
     headers = {"X-Ebms-Sha256": file.sha256, "X-Ebms-Limit-Rate": "0", "X-Ebms-User": user.id}
 
+    # 캐시 확인은 차감·사용량·다운로드 기록 없음
+    if kind == "source":
+        return Response(status_code=204, headers=headers)
     # 304는 프록시가 캐시의 ETag로 답합니다. 차감·사용량 기록 없음.
     if _not_modified(request, etag):
         return Response(status_code=204, headers=headers)

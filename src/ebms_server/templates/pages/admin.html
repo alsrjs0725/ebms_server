@@ -40,6 +40,16 @@
         <label class="form-label" for="s-pre_throttled_kbps">한도 초과 후 속도(Kbps)</label>
         <input class="form-control" type="number" min="1" step="1" id="s-pre_throttled_kbps" name="pre_throttled_kbps" value="{{ settings.pre_throttled_kbps }}" required>
     </div>
+    <div class="col-sm-6">
+        <label class="form-label" for="s-origin_slots">서버 전송 슬롯: 일반</label>
+        <input class="form-control" type="number" min="0" max="100" step="1" id="s-origin_slots" name="origin_slots" value="{{ settings.origin_slots }}" required>
+        <div class="form-text">VM 캐시에 없는 곡을 홈서버가 동시에 보내는 곡 수(누구나). 다 차면 할당량 있는 사람은 pixeldrain으로 받습니다.</div>
+    </div>
+    <div class="col-sm-6">
+        <label class="form-label" for="s-origin_no_quota_slots">서버 전송 슬롯: 할당량 없는 사람 전용</label>
+        <input class="form-control" type="number" min="0" max="100" step="1" id="s-origin_no_quota_slots" name="origin_no_quota_slots" value="{{ settings.origin_no_quota_slots }}" required>
+        <div class="form-text">pixeldrain 할당량이 없는 사람이 먼저 쓰는 슬롯. 이미 보내는 중인 곡은 그대로 두고 새 다운로드부터 적용됩니다.</div>
+    </div>
     <div class="col-12"><button class="btn btn-primary" type="submit">저장</button></div>
 </form>
 

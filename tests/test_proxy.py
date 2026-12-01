@@ -144,3 +144,22 @@ def test_authz_play_charges_once_per_grant(tmp_path, client, monkeypatch):
     for headers in ({**h, "Range": "bytes=0-0"}, h, h, {**h, "Range": f"bytes=1-{size - 1}"}):
         assert authz(client, "/api/play/song/1", headers).status_code == 204
     assert quota.ticket_state(user_id).available == 4
+
+
+def test_authz_source_checks_login_only(tmp_path, client, monkeypatch):
+    monkeypatch.setattr(constant, "PROXY_SECRET", SECRET)
+    key, user_id = client_login(client, monkeypatch)
+    client.cookies.clear()
+    add_songs(tmp_path, 1)
+
+    assert authz(client, "/api/play/song/1/source").headers["x-ebms-status"] == "401"
+    r = authz(client, "/api/play/song/1/source?sha256=" + "0" * 64, bearer(key))
+    assert r.status_code == 204
+    # 캐시 키는 클라이언트가 보낸 값이 아니라 지금 sha256
+    assert r.headers["x-ebms-sha256"] == song_sha(1)[0]
+    assert authz(client, "/api/play/song/9/source", bearer(key)).headers["x-ebms-status"] == "404"
+    # 티켓·다운로드 기록 없음
+    assert client.get("/api/me", headers=bearer(key)).json()["tickets"]["available"] == 5
+    with db_module.connect() as con, con.cursor() as cur:
+        cur.execute("SELECT COUNT(*) FROM download_log")
+        assert cur.fetchone()[0] == 0

@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 RESULTS = {
     "charged": "받음(티켓 차감)",
     "free": "받음(재차감 면제)",
+    "pixeldrain": "pixeldrain에서 받음(티켓 차감)",
+    "pixeldrain_free": "pixeldrain에서 받음(재차감 면제)",
     "no_ticket": "티켓 없음",
     "not_found": "없는 곡",
     "deleted": "지운 곡",

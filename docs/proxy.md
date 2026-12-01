@@ -20,6 +20,8 @@
 - 매니페스트, 해시 목록, 사전 파일 하나(`/api/pre/song/{id}/file`), 로그인·관리자 페이지는 캐시하지 않고 그대로 넘깁니다.
 - 비밀값 헤더는 클라이언트가 보내도 nginx가 지우거나 덮어씁니다. 홈서버는 터널로만 열려 있어 VM 밖에서는 닿지 않습니다.
 
+**캐시 확인(`/api/play/song/{id}/source`)**: 곡 zip이 캐시에 있는지만 보는 경로입니다. 먼저 `/api/proxy/authz`로 로그인만 확인하고(티켓·사용량·다운로드 기록 없음), 받은 그 곡의 지금 sha256으로 곡 zip과 같은 키(`/api/play/song/{id}|sha256`)를 찾습니다. 있으면(HIT) 본문 없이 헤더만 답하고, 곡 zip의 `Content-Disposition`·`ETag`·`X-Content-SHA256`은 숨깁니다. 없으면 홈서버가 pixeldrain 링크를 답합니다(캐시하지 않음, [download.md](download.md)). 클라이언트가 보낸 `?sha256=`은 캐시 키에 쓰지 않습니다. **HEAD만 허용합니다**(`limit_except HEAD`). GET을 열면 캐시된 곡 zip이 티켓 없이 나가므로 나머지 메서드는 `403`입니다. 이 블록을 넣기 전의 프록시는 이 경로를 홈서버로 넘기므로 항상 캐시 없음으로 보입니다(동작은 함).
+
 티켓·사용량 규칙은 직접 받을 때와 같습니다([download.md](download.md)). 사전 청크 사용량은 요청한 바이트(Range면 그 길이)를 요청 때 더하고, 월 한도를 넘은 사용자는 연결마다 `pre_throttled_kbps`로 감속합니다(nginx `limit_rate`). 동시 연결은 nginx가 IP별로 제한합니다(아래).
 
 ## 접속 제한(DDoS 완화)
