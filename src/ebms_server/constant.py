@@ -102,6 +102,10 @@ TABLE_REFRESH_HOURS = float(os.environ.get("EBMS_TABLE_REFRESH_HOURS", "24"))
 # 0이면 자동으로 받지 않습니다(관리자 페이지 난이도표 화면의 "지금 갱신"으로 직접).
 GINGERRUSH_REFRESH_HOURS = float(os.environ.get("EBMS_GINGERRUSH_REFRESH_HOURS", "720"))
 GINGERRUSH_API = os.environ.get("EBMS_GINGERRUSH_API", "https://gingerrush.com/api/v1").rstrip("/")
+# 홈서버가 곡 zip을 동시에 보내는 슬롯(origin_pool.py). 일반 슬롯은 누구나, 전용 슬롯은 pixeldrain 할당량이 없는
+# 사람이 먼저 씁니다. 할당량이 있는 사람은 일반 슬롯이 다 차면 pixeldrain으로 받습니다.
+ORIGIN_SLOTS = int(os.environ.get("EBMS_ORIGIN_SLOTS", "2"))
+ORIGIN_NO_QUOTA_SLOTS = int(os.environ.get("EBMS_ORIGIN_NO_QUOTA_SLOTS", "2"))
 # 곡마다 알려 줄 pixeldrain 패키지 수(차트가 많이 겹치는 순)
 GINGERRUSH_MAX_SOURCES = 2
 # 업로드 곡을 폴더(디렉토리) 단위로 관리합니다(staging). 곡 폴더 이름이 같은 기존 곡이 있으면 그 곡에 더하고(일부 파일만 든

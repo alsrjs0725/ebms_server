@@ -101,8 +101,13 @@ def test_refresh_and_sources(tmp_path, client, monkeypatch):
     found = gingerrush.sources(1)
     assert [s["id"] for s in found] == ([11, 10] if len(c1) > 1 else [10, 11])
 
-    r = client.head("/api/play/song/2/source", headers=bearer(key))
+    # 홈서버 일반 슬롯이 없으면 할당량 있는 사람은 pixeldrain으로
+    from ebms_server import origin_pool
+
+    monkeypatch.setattr(origin_pool, "pool", origin_pool.Pool(0, 0))
+    r = client.head("/api/play/song/2/source", headers={**bearer(key), "X-Ebms-Pixeldrain-Quota": "1"})
     assert r.status_code == 204
+    assert r.headers["x-ebms-route"] == "pixeldrain"
     assert r.headers["x-ebms-cached"] == "0"
     assert json.loads(r.headers["x-ebms-pixeldrain"]) == [
         {"name": "p12.7z", "size": 50, "url": "https://pixeldrain.net/api/filesystem/x/p12.7z"}
@@ -123,8 +128,10 @@ def test_refresh_and_sources(tmp_path, client, monkeypatch):
 def test_source_without_index(tmp_path, client, monkeypatch):
     key, _ = client_login(client, monkeypatch)
     add_songs(tmp_path, 1)
-    r = client.head("/api/play/song/1/source", headers=bearer(key))
+    # 받을 패키지가 없으면 할당량이 있다고 해도 서버
+    r = client.head("/api/play/song/1/source", headers={**bearer(key), "X-Ebms-Pixeldrain-Quota": "1"})
     assert json.loads(r.headers["x-ebms-pixeldrain"]) == []
+    assert r.headers["x-ebms-route"] == "server"
 
 
 def test_claim_pixeldrain_uses_ticket(tmp_path, client, monkeypatch):

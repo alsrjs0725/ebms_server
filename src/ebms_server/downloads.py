@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 
-from . import constant, download_log, proxy, quota
+from . import constant, download_log, origin_pool, proxy, quota
 from .accounts import User
 from .auth import current_user, optional_api_session
 from .db import Database, StoreFile
@@ -316,14 +316,21 @@ def pre_song_file(song_id: int, path: str, request: Request, user: Annotated[Use
 
 # ---- 플레이 다운로드 ----
 
+def _track(song_id: int, response: Response) -> Response:
+    """곡 zip 본문을 보내는 동안 홈서버 전송 슬롯(origin_pool.py)을 잡습니다."""
+    if isinstance(response, StreamingResponse):
+        response.body_iterator = origin_pool.pool.track(song_id, response.body_iterator)
+    return response
+
+
 @router.get("/api/play/song/{song_id}")
 def play_song(song_id: int, request: Request, user: Annotated[User | None, Depends(download_user)]):
     """곡 zip 전체. Range 이어받기를 지원하고, 본문을 보낼 때 티켓을 씁니다(304·416은 차감 없음)."""
     if user is None:
-        return file_response(
+        return _track(song_id, file_response(
             request, "song", song_id, f"{song_id}.zip", "song not found",
             expect_sha256=request.headers.get(proxy.EXPECT_SHA256_HEADER),
-        )
+        ))
 
     resumed = download_log.is_resume(request)
 
@@ -338,7 +345,9 @@ def play_song(song_id: int, request: Request, user: Annotated[User | None, Depen
         download_log.record(user.id, song_id, "charged" if charged else "free", resumed)
 
     try:
-        return file_response(request, "song", song_id, f"{song_id}.zip", "song not found", charge=charge)
+        return _track(
+            song_id, file_response(request, "song", song_id, f"{song_id}.zip", "song not found", charge=charge)
+        )
     except HTTPException as e:
         result = download_log.failure_result(e.status_code)
         if result:

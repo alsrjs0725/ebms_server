@@ -1,10 +1,12 @@
 """gingerrush 색인과 곡의 pixeldrain 다운로드 경로.
 
 클라이언트는 곡 zip을 이 순서로 받습니다(ebms_client fetch.rs).
-1. 캐싱 프록시(VM)에 곡 zip이 캐시돼 있으면 프록시에서 받습니다(지금과 같이 티켓 차감).
-2. 아니면 클라이언트의 pixeldrain 무료 할당량이 남았을 때 티켓 1개를 쓰고(POST …/pixeldrain) gingerrush 패키지(7z)를 pixeldrain에서 받습니다.
-   받은 7z에서 매니페스트와 크기·CRC가 같은 파일만 쓰고, 플레이 파일이 하나라도 모자라면 3으로 넘어갑니다.
-3. 둘 다 아니면 예전처럼 서버에서 받습니다(프록시가 채움).
+1. 캐싱 프록시(VM)에 곡 zip이 캐시돼 있으면 프록시에서 받습니다.
+2. 캐시에 없으면 서버가 홈서버 전송 슬롯(origin_pool.py)을 보고 정합니다. pixeldrain 할당량이 남은 사람은 일반 슬롯이
+   비었으면 서버, 아니면 pixeldrain에서 gingerrush 패키지(7z)를 받습니다(POST …/pixeldrain으로 티켓 차감).
+   받은 7z에서 매니페스트와 크기·CRC가 같은 파일만 쓰고, 플레이 파일이 하나라도 모자라면 서버에서 받습니다.
+3. 할당량이 없는 사람은 서버에서 받습니다(전용 슬롯 먼저).
+어느 경로든 곡 1개에 티켓 1개입니다.
 
 1과 2의 판정은 `/api/play/song/{id}/source` 한 번의 HEAD 요청입니다. 프록시가 먼저 /api/proxy/authz로 로그인을
 확인하고(티켓·사용량 없음) 그 곡의 지금 sha256으로 곡 zip 캐시를 찾아, 있으면(HIT) 본문 없이 답합니다
@@ -24,10 +26,10 @@ import urllib.parse
 import urllib.request
 from typing import Annotated, Callable
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
-from . import constant, db, download_log, proxy, quota
+from . import constant, db, download_log, origin_pool, proxy, quota
 from .accounts import User
 from .auth import current_user
 
@@ -52,6 +54,8 @@ MAX_URL_LENGTH = 512
 MAX_NAME_LENGTH = 120
 MAX_ERROR_LENGTH = 300
 SOURCE_HEADER = "X-Ebms-Pixeldrain"
+ROUTE_HEADER = "X-Ebms-Route"
+QUOTA_HEADER = "x-ebms-pixeldrain-quota"
 _SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 _URL_SAFE_RE = re.compile(r"[\x21-\x7e]+")
 _NAME_UNSAFE_RE = re.compile(r"[\x00-\x1f\x7f/\\]")
@@ -232,7 +236,12 @@ def summary() -> dict:
     """관리자 화면용 상태. 받는 중·마지막 결과(이번 실행 기준)와 저장된 패키지 수."""
     with _lock:
         current = dict(status)
-    return {**current, "stored_packages": package_count(), "refresh_hours": constant.GINGERRUSH_REFRESH_HOURS}
+    return {
+        **current,
+        "stored_packages": package_count(),
+        "refresh_hours": constant.GINGERRUSH_REFRESH_HOURS,
+        "origin_pool": origin_pool.pool.snapshot(),
+    }
 
 
 def start() -> threading.Event | None:
@@ -271,16 +280,27 @@ def sources(song_id: int) -> list[dict]:
 # ---- 클라이언트 API ----
 
 @router.api_route("/api/play/song/{song_id}/source", methods=["GET", "HEAD"])
-def song_source(song_id: int, user: Annotated[User, Depends(current_user)]):
+def song_source(song_id: int, request: Request, user: Annotated[User, Depends(current_user)]):
     """곡 zip을 어디서 받을지. 여기까지 왔으면 프록시 캐시에 없는 것입니다(캐시에 있으면 프록시가 답함).
-    pixeldrain 패키지 목록을 X-Ebms-Pixeldrain 헤더(ASCII JSON)로 줍니다. HEAD로 묻기 때문에 본문은 쓰지 않습니다."""
+
+    클라이언트는 자기 pixeldrain 할당량이 남았는지 X-Ebms-Pixeldrain-Quota(1/0)로 알립니다. 서버는 홈서버 전송 슬롯
+    (origin_pool.py)을 보고 정해 X-Ebms-Route(server/pixeldrain)로 답하고, pixeldrain이면 패키지 목록을
+    X-Ebms-Pixeldrain 헤더(ASCII JSON)로 줍니다(server면 빈 목록). HEAD로 묻기 때문에 본문은 쓰지 않습니다."""
     if db.Database().get_song_files(song_id) is None:
         status_code, detail = proxy.missing_song(song_id)
         raise HTTPException(status_code=status_code, detail=detail)
     found = [{k: s[k] for k in ("name", "size", "url")} for s in sources(song_id)]
+    has_quota = bool(found) and request.headers.get(QUOTA_HEADER, "").strip() == "1"
+    slot = origin_pool.pool.acquire(song_id, has_quota)
+    route = "server" if slot is not None else "pixeldrain"
     return Response(
         status_code=204,
-        headers={SOURCE_HEADER: json.dumps(found, ensure_ascii=True), "X-Ebms-Cached": "0", "Cache-Control": "no-store"},
+        headers={
+            SOURCE_HEADER: json.dumps(found if route == "pixeldrain" else [], ensure_ascii=True),
+            ROUTE_HEADER: route,
+            "X-Ebms-Cached": "0",
+            "Cache-Control": "no-store",
+        },
     )
 
 
