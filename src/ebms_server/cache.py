@@ -1,7 +1,7 @@
 """빠른 디스크(SSD 등)를 임포트 중간 작업 공간으로 씁니다. 곡 데이터 전체는 MySQL(HDD)에 두고,
 올린 파일(`import/`), 풀어 둔 대기 묶음(`staged/`), 미리듣기 임시 파일(`work/`)만 `cache/` 아래에 둡니다.
 
-- `EBMS_CACHE_MAX_BYTES`(예: 50G)가 0이면 끕니다. 그때는 지금처럼 모두 `var/` 아래를 씁니다.
+- 한도(관리자 설정 cache_max_bytes, 기본 `EBMS_CACHE_MAX_BYTES`, 예: 50G)가 0이면 끕니다. 그때는 지금처럼 모두 `var/` 아래를 씁니다.
 - 새 업로드·묶음을 만들 때 크기(묶음은 풀린 크기 추정)를 받아, 지금 쓰는 양 + 크기가 한도 안이고 디스크에 여유가 있으면 캐시에,
   아니면 `var/`(HDD)에 둡니다. 대기 묶음은 commit하거나 버릴 때까지 남으므로 한도에 계속 들어갑니다.
 - 푸는 중인 묶음처럼 아직 다 쓰지 않은 자리는 reserve로 잡아 두고, 다 쓰면 release합니다(그 뒤로는 실제 크기로 셈).
@@ -12,7 +12,7 @@ import pathlib
 import shutil
 import threading
 
-from . import constant
+from . import constant, runtime_settings
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ _reserved: dict[pathlib.Path, int] = {}
 
 
 def enabled() -> bool:
-    return constant.CACHE_MAX_BYTES > 0
+    return runtime_settings.get("cache_max_bytes") > 0
 
 
 def _du(path: pathlib.Path, apparent: bool = False) -> int:
@@ -68,13 +68,13 @@ def place(kind: str, fallback: pathlib.Path, name: str, size: int) -> pathlib.Pa
             except OSError as e:
                 logger.warning(f"cache: unavailable[{root}]: {e}")
             else:
-                if used + size <= constant.CACHE_MAX_BYTES and size + DISK_MARGIN <= free:
+                if used + size <= runtime_settings.get("cache_max_bytes") and size + DISK_MARGIN <= free:
                     path = root / name
                     _reserved[path] = size
                     return path
                 logger.info(
                     f"cache: {kind}/{name} ({size} bytes) does not fit "
-                    f"(used {used}/{constant.CACHE_MAX_BYTES}, free {free}). Using {fallback}."
+                    f"(used {used}/{runtime_settings.get("cache_max_bytes")}, free {free}). Using {fallback}."
                 )
     fallback.mkdir(parents=True, exist_ok=True)
     return fallback / name
@@ -102,4 +102,4 @@ def status() -> dict:
     """관리자 페이지용 사용량."""
     with _lock:
         used = usage() if enabled() else 0
-    return {"enabled": enabled(), "used": used, "max": constant.CACHE_MAX_BYTES}
+    return {"enabled": enabled(), "used": used, "max": runtime_settings.get("cache_max_bytes")}

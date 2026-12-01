@@ -22,7 +22,7 @@ from collections.abc import Iterator
 
 import pymysql
 
-from . import charset, constant, media_match, pre_rebalance, preview, store
+from . import charset, constant, media_match, pre_rebalance, preview, runtime_settings, store
 
 SCHEMA = [
     """
@@ -1740,7 +1740,7 @@ class Database:
         옮길 청크(대상)마다 곡의 청크 번호를 바꾸고 대상을 다시 만들어 커밋한 뒤, 곡이 빠진 청크를 다시 만듭니다.
         그 사이 빠진 청크에는 옮긴 곡의 파일이 남아 있을 뿐이고(태그는 song.pre_chunk로 셈), 도중에 꺼지면
         backfill_pre_chunks가 든 곡이 바뀐 청크를 다시 만듭니다."""
-        budget = constant.PRE_REBALANCE_BYTES if budget is None else budget
+        budget = runtime_settings.get("pre_rebalance_bytes") if budget is None else budget
         with connect() as con, con.cursor() as cur:
             song_sig = {
                 song_id: pre_rebalance.signature(ids) for song_id, ids in self._song_tables(cur).items()
@@ -2038,7 +2038,7 @@ class Database:
         """든 차트가 바뀐 차트 묶음을 다시 만듭니다(처음에는 모두). 한 번에 쓰는 용량은 대략 budget(기본
         CHART_PACK_BYTES)까지이고, 묶음마다 따로 커밋합니다. 남은 묶음이 없으면 클라이언트에 차트 묶음을 내려주기
         시작합니다(CHART_LAYOUT_SETTING). (다시 만든 수, 남은 수)를 반환합니다."""
-        budget = constant.CHART_PACK_BYTES if budget is None else budget
+        budget = runtime_settings.get("chart_pack_bytes") if budget is None else budget
         self.locate_charts()
         with connect() as con, con.cursor() as cur:
             todo = self._stale_chart_packs(cur)

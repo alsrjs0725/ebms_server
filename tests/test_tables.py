@@ -331,9 +331,6 @@ def test_refresh_all_continues_after_failure(client, monkeypatch, caplog):
 
 
 def test_start(monkeypatch):
-    monkeypatch.setattr(constant, "TABLE_REFRESH_HOURS", 0)
-    assert tables.start() is None
-
     calls = []
     monkeypatch.setattr(tables, "refresh_all", lambda: calls.append(1))
     monkeypatch.setattr(constant, "TABLE_REFRESH_HOURS", 1)

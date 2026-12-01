@@ -53,6 +53,58 @@
     <div class="col-12"><button class="btn btn-primary" type="submit">저장</button></div>
 </form>
 
+{% macro num(name, label, help, gb=false, step="1", min="0") -%}
+{%- set r = runtime[name] -%}
+{%- macro show(x) %}{% if x is none %}{% elif gb %}{{ (x / 1073741824) | round(3) }}{% else %}{{ x }}{% endif %}{% endmacro -%}
+<div class="col-sm-6 col-lg-4">
+    <label class="form-label" for="r-{{ name }}">{{ label }}</label>
+    <input class="form-control" type="number" min="{{ min }}" step="{{ 'any' if gb else step }}" id="r-{{ name }}" name="{{ name }}"{% if gb %} data-gb{% endif %}
+        value="{{ show(r.saved) }}" placeholder="{{ show(r.default) }} (환경변수)">
+    <div class="form-text">{{ help }} 지금 {{ show(r.value) }}{% if r.saved is none %}(환경변수 값){% endif %}.</div>
+</div>
+{%- endmacro %}
+{% macro flag(name, label, help) -%}
+{%- set r = runtime[name] -%}
+<div class="col-sm-6 col-lg-4">
+    <label class="form-label" for="r-{{ name }}">{{ label }}</label>
+    <select class="form-select" id="r-{{ name }}" name="{{ name }}">
+        <option value=""{% if r.saved is none %} selected{% endif %}>환경변수 값({{ '켜짐' if r.default else '꺼짐' }})</option>
+        <option value="1"{% if r.saved is sameas true %} selected{% endif %}>켜짐</option>
+        <option value="0"{% if r.saved is sameas false %} selected{% endif %}>꺼짐</option>
+    </select>
+    <div class="form-text">{{ help }}</div>
+</div>
+{%- endmacro %}
+
+<h2 class="h5">서버 설정</h2>
+<p class="text-muted small">저장하면 재시작 없이 반영됩니다(주기는 1분 안에). 칸을 비우면 환경변수 값을 따릅니다.</p>
+<form id="runtime" class="row g-3 mb-5">
+    <h3 class="h6 mb-0">반복 작업 주기(시간, 0이면 쉼)</h3>
+    {{ num("table_refresh_hours", "난이도표 다시 읽기", "등록한 난이도표를 다시 읽어 새로 실린 곡을 찾습니다.", step="any") }}
+    {{ num("gingerrush_refresh_hours", "gingerrush 색인 갱신", "곡의 pixeldrain 링크 색인을 다시 받습니다.", step="any") }}
+    {{ num("store_gc_hours", "저장소 정리", "아무 곡도 가리키지 않는 저장소 파일을 지웁니다.", step="any") }}
+    {{ num("retention_interval_hours", "개인정보 정리", "보유기간이 지난 개인정보를 지웁니다. 0이면 지우지 않습니다.", step="any") }}
+
+    <h3 class="h6 mb-0 mt-4">개인정보 보유기간</h3>
+    <p class="form-text mt-1 mb-0">바꾸면 개인정보 처리방침의 보유기간 문구도 함께 고치세요.</p>
+    {{ num("retention_session_days", "만료·해지 세션(일)", "0이면 지우지 않습니다.") }}
+    {{ num("retention_grant_days", "곡별 다운로드 기록(일)", "차감 면제 기간이 지난 뒤. 0이면 바로, -1이면 지우지 않습니다.", min="-1") }}
+    {{ num("retention_pre_usage_months", "사전 다운로드 월 사용량(개월)", "이번 달 포함. 0이면 지우지 않습니다.") }}
+    {{ num("retention_download_log_days", "곡 플레이 다운로드 기록(일)", "관리자 다운로드 기록. 0이면 지우지 않습니다.") }}
+    {{ num("retention_inactive_user_days", "미사용 계정(일)", "마지막 사용 뒤 이 일수가 지난 계정을 지웁니다(관리자 제외). 0이면 지우지 않습니다.") }}
+
+    <h3 class="h6 mb-0 mt-4">기능·작업량</h3>
+    {{ num("cache_max_bytes", "임포트 캐시 한도(GB)", "0이면 캐시를 쓰지 않고 var에 둡니다.", gb=true) }}
+    {{ flag("preview_enabled", "미리듣기 만들기", "곡 미리듣기를 뒤에서 만듭니다.") }}
+    {{ flag("import_by_folder", "폴더 단위 임포트", "같은 이름 폴더의 기존 곡에 더합니다. 끄면 이전 방식(겹치는 차트로 판정).") }}
+    {{ flag("pre_rebalance_enabled", "사전 청크 재배치", "낭비가 큰 사전 청크의 곡을 옮깁니다.") }}
+    {{ num("pre_rebalance_bytes", "재배치 한 번 용량(GB)", "한 번에 다시 쓰는 사전 청크 용량.", gb=true) }}
+    {{ num("pre_rebalance_pause_seconds", "재배치 사이 쉬는 시간(초)", "", step="any") }}
+    {{ num("chart_pack_bytes", "차트 묶음 한 번 용량(GB)", "한 번에 다시 만드는 차트 묶음 용량.", gb=true) }}
+    {{ num("chart_pack_pause_seconds", "차트 묶음 사이 쉬는 시간(초)", "", step="any") }}
+    <div class="col-12"><button class="btn btn-primary" type="submit">저장</button></div>
+</form>
+
 <h2 class="h5">사용자</h2>
 <form class="d-flex gap-2 mb-3" method="get" action="/admin">
     <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="닉네임, 계정 ID" aria-label="사용자 검색">

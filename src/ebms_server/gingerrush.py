@@ -29,7 +29,7 @@ from typing import Annotated, Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
-from . import constant, db, download_log, origin_pool, proxy, quota
+from . import constant, db, download_log, origin_pool, proxy, quota, runtime_settings
 from .accounts import User
 from .auth import current_user
 
@@ -239,23 +239,23 @@ def summary() -> dict:
     return {
         **current,
         "stored_packages": package_count(),
-        "refresh_hours": constant.GINGERRUSH_REFRESH_HOURS,
+        "refresh_hours": runtime_settings.get("gingerrush_refresh_hours"),
         "origin_pool": origin_pool.pool.snapshot(),
     }
 
 
-def start() -> threading.Event | None:
-    """GINGERRUSH_REFRESH_HOURS마다 색인을 다시 받는 스레드를 띄웁니다. 0이면 띄우지 않습니다.
-    색인이 비어 있으면 시작 10분 뒤(시작 직후 작업이 끝날 무렵) 먼저 받습니다."""
-    if constant.GINGERRUSH_REFRESH_HOURS <= 0:
-        return None
+def start() -> threading.Event:
+    """관리자 설정 gingerrush_refresh_hours(기본 EBMS_GINGERRUSH_REFRESH_HOURS)마다 색인을 다시 받는 스레드를 띄웁니다.
+    0이면 쉬고, 다시 켜면 이어서 돕니다. 켜져 있고 색인이 비어 있으면 시작 10분 뒤(시작 직후 작업이 끝날 무렵) 먼저 받습니다."""
     stop = threading.Event()
 
     def loop():
-        wait = 600 if package_count() == 0 else constant.GINGERRUSH_REFRESH_HOURS * 3600
-        while not stop.wait(wait):
+        if runtime_settings.get("gingerrush_refresh_hours") > 0 and package_count() == 0:
+            if stop.wait(600):
+                return
             kick()
-            wait = constant.GINGERRUSH_REFRESH_HOURS * 3600
+        while not runtime_settings.wait_hours(stop, "gingerrush_refresh_hours"):
+            kick()
 
     threading.Thread(target=loop, name="gingerrush_refresh", daemon=True).start()
     return stop

@@ -8,7 +8,7 @@ import urllib.parse
 from contextlib import asynccontextmanager
 
 from .db import Database
-from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, origin_pool, policies, pre_rebalance, preview, proxy, quota, retention, staging, tables
+from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, origin_pool, policies, pre_rebalance, preview, proxy, quota, retention, runtime_settings, staging, tables
 from .templating import templates
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
@@ -100,7 +100,7 @@ def start_chart_packs() -> None:
 
 
 def chart_pack_loop() -> None:
-    """든 차트가 바뀐 차트 묶음을 CHART_PACK_BYTES씩 CHART_PACK_PAUSE_SECONDS 쉬어 가며 다시 만든다. 다 만들면 끝난다."""
+    """든 차트가 바뀐 차트 묶음을 chart_pack_bytes씩 chart_pack_pause_seconds(관리자 설정) 쉬어 가며 다시 만든다. 다 만들면 끝난다."""
     while True:
         try:
             _, left = Database().backfill_chart_packs()
@@ -109,17 +109,19 @@ def chart_pack_loop() -> None:
             return
         if not left:
             return
-        time.sleep(constant.CHART_PACK_PAUSE_SECONDS)
+        time.sleep(runtime_settings.get("chart_pack_pause_seconds"))
 
 
 def store_gc_loop(stop: threading.Event) -> None:
-    """아무 행도 가리키지 않는 저장소 파일을 시작 직후 한 번, 이후 STORE_GC_HOURS마다 지운다."""
+    """아무 행도 가리키지 않는 저장소 파일을 시작 직후 한 번, 이후 관리자 설정 store_gc_hours마다 지운다(0이면 쉼)."""
     while not stop.is_set():
-        try:
-            Database().store_gc()
-        except Exception:
-            logging.getLogger(__name__).exception("store_gc failed")
-        stop.wait(constant.STORE_GC_HOURS * 3600)
+        if runtime_settings.get("store_gc_hours") > 0:
+            try:
+                Database().store_gc()
+            except Exception:
+                logging.getLogger(__name__).exception("store_gc failed")
+        if runtime_settings.wait_hours(stop, "store_gc_hours"):
+            return
 
 
 def insecure_public_url(url: str) -> bool:
@@ -184,10 +186,10 @@ async def lifespan(app: FastAPI):
     Database()
     logging.getLogger(__name__).info("DB is loaded.")
     origin_pool.apply_settings(quota.get_settings())
+    runtime_settings.load()
     threading.Thread(target=background_startup, name="background_startup", daemon=True).start()
     store_stop = threading.Event()
-    if constant.STORE_GC_HOURS > 0:
-        threading.Thread(target=store_gc_loop, args=(store_stop,), name="store_gc", daemon=True).start()
+    threading.Thread(target=store_gc_loop, args=(store_stop,), name="store_gc", daemon=True).start()
     if not constant.SECRET_KEY:
         logging.getLogger(__name__).warning("EBMS_SECRET_KEY is not set. Using a random key until restart.")
     if insecure_public_url(constant.PUBLIC_URL):

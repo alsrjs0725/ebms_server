@@ -9,7 +9,7 @@
 - 곡(unit): 차트 파일이 바로 아래 있는 폴더 하나. 대상(target)은 "auto"(겹치는 차트로 판정, 기본),
   "new"(새 곡), 곡 번호(그 곡에 추가), "skip"(넣지 않음)입니다. 차트마다 대상을 따로 줄 수도 있습니다(None이면 곡의 대상).
 - 차트를 여러 대상으로 나누면 대상마다 그 차트, 그 차트가 가리키는 파일(키음·BGA·배너 등), 어느 차트도 가리키지 않는 파일을 묶어 넣습니다.
-- 폴더 단위 관리(constant.IMPORT_BY_FOLDER, 기본): 곡 폴더 이름이 같은 기존 곡(song.folder)이 하나면 그 곡에 더합니다(add).
+- 폴더 단위 관리(runtime_settings.get("import_by_folder"), 기본): 곡 폴더 이름이 같은 기존 곡(song.folder)이 하나면 그 곡에 더합니다(add).
   곡 팩의 패치처럼 일부 파일만 든 폴더도 그대로 반영됩니다. 단 이름만 같은 다른 곡이 섞이지 않게 같은 곡이라는 근거
   (같은 차트·제목·파일, 그 곡에 있는 키음: _folder_evidence)가 있어야 하고, 없거나 같은 이름 곡이 여럿이면 보류합니다
   (ambiguous, 곡 번호 지정 필요). 이 판정은 commit 직전에 다시 합니다(분석 뒤 들어간 같은 이름 곡을 보도록). 같은 이름 곡이
@@ -47,7 +47,7 @@ import time
 import uuid
 import zipfile
 
-from . import cache, constant, db, decode_cache, importer, preview, rar, render_match, sevenzip, store
+from . import cache, constant, db, decode_cache, importer, preview, rar, render_match, runtime_settings, sevenzip, store
 from .db import META_HEADERS, Database, _chart_refs, chart_assets, chart_meta, chart_sounds, meta_keys, song_dir_entries
 
 logger = logging.getLogger(__name__)
@@ -616,7 +616,7 @@ def _analyze(stage: dict) -> None:
                 "kind": kind, "songs": songs, "deleted": deleted, "merge": merge, "matches": matches, "sounds": sounds,
                 "complete": complete,
             }
-            if constant.IMPORT_BY_FOLDER and deleted is None:
+            if runtime_settings.get("import_by_folder") and deleted is None:
                 _by_folder(cur, stage, unit, suggestion)
             unit["suggestion"] = suggestion
             _set_missing(cur, stage, unit)
@@ -694,7 +694,7 @@ def _folder_evidence(cur, stage: dict, unit: dict, song_id: int) -> list[str]:
 
 
 def _by_folder(cur, stage: dict, unit: dict, suggestion: dict) -> None:
-    """폴더 단위 판정(constant.IMPORT_BY_FOLDER)으로 바꿉니다. 같은 이름 폴더의 곡이 하나이고 같은 곡이라는 근거
+    """폴더 단위 판정(runtime_settings.get("import_by_folder"))으로 바꿉니다. 같은 이름 폴더의 곡이 하나이고 같은 곡이라는 근거
     (_folder_evidence)가 있으면 그 곡에 더하고(add, 일부 파일만 든 패치도 그대로), 근거가 없거나 같은 이름 곡이 여럿이면
     어느 곡인지 정할 수 없어 보류합니다(ambiguous, hold). 같은 이름 곡이 없으면 차트가 겹치거나 비슷한 곡이 있어도
     다른 폴더의 곡에 합치지 않고 새 곡입니다(similar는 후보로만 보여 줌, merge "new"). 차트가 모두 이미 다른 곡에 있으면
@@ -1522,7 +1522,7 @@ def _folder_hold(stage: dict, unit: dict, batch) -> str | None:
     """commit 직전에 폴더 단위 판정을 지금 DB(배치에서 아직 커밋하지 않은 앞선 곡 포함)로 다시 하고, auto로 넣을 수 없으면 그 이유.
     분석한 뒤 같은 이름 폴더의 곡이 들어갔으면(같은 묶음의 앞선 곡, 먼저 commit한 다른 묶음) 새 곡을 또 만들지 않고 그 곡으로 판정합니다.
     판정이 없는 곡(분석 실패)은 이전 방식(겹치는 차트로 다른 폴더의 곡에 병합)으로 넘어가지 않게 보류합니다."""
-    if not constant.IMPORT_BY_FOLDER:
+    if not runtime_settings.get("import_by_folder"):
         return (unit.get("suggestion") or {}).get("hold")
     suggestion = unit.get("suggestion")
     if suggestion is None:

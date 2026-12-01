@@ -164,6 +164,10 @@ def mock_pymysql_if_no_mysql(monkeypatch, tmp_path):
     # 업로드 판정은 기존 테스트가 이전 방식(겹치는 차트·비슷한 곡으로 다른 폴더 곡에도 더함)을 기준으로 하므로 끄고,
     # 폴더 단위 관리는 test_staging의 폴더 테스트가 켭니다.
     monkeypatch.setattr(constant, "IMPORT_BY_FOLDER", False)
+    # 관리자가 저장한 서버 설정은 테스트마다 비우고(환경변수 기본값 = 위 constant 값), 주기 재확인은 짧게
+    from ebms_server import runtime_settings
+    monkeypatch.setattr(runtime_settings, "_saved", {})
+    monkeypatch.setattr(runtime_settings, "POLL_SECONDS", 0.01)
     original_connect = db_module.connect
     try:
         con = original_connect(database=None)
