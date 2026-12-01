@@ -283,16 +283,26 @@ def sources(song_id: int) -> list[dict]:
 def song_source(song_id: int, request: Request, user: Annotated[User, Depends(current_user)]):
     """곡 zip을 어디서 받을지. 여기까지 왔으면 프록시 캐시에 없는 것입니다(캐시에 있으면 프록시가 답함).
 
-    클라이언트는 자기 pixeldrain 할당량이 남았는지 X-Ebms-Pixeldrain-Quota(1/0)로 알립니다. 서버는 홈서버 전송 슬롯
-    (origin_pool.py)을 보고 정해 X-Ebms-Route(server/pixeldrain)로 답하고, pixeldrain이면 패키지 목록을
+    클라이언트는 자기 pixeldrain 할당량이 남았는지 X-Ebms-Pixeldrain-Quota(1/0, 사용자가 pixeldrain을 껐으면 off)로
+    알립니다. 서버는 홈서버 전송 슬롯(origin_pool.py)을 보고 정해 X-Ebms-Route(server/pixeldrain/busy)로 답하고, pixeldrain이면 패키지 목록을
     X-Ebms-Pixeldrain 헤더(ASCII JSON)로 줍니다(server면 빈 목록). HEAD로 묻기 때문에 본문은 쓰지 않습니다."""
     if db.Database().get_song_files(song_id) is None:
         status_code, detail = proxy.missing_song(song_id)
         raise HTTPException(status_code=status_code, detail=detail)
     found = [{k: s[k] for k in ("name", "size", "url")} for s in sources(song_id)]
-    has_quota = bool(found) and request.headers.get(QUOTA_HEADER, "").strip() == "1"
-    slot = origin_pool.pool.acquire(song_id, has_quota)
-    route = "server" if slot is not None else "pixeldrain"
+    given = request.headers.get(QUOTA_HEADER, "").strip().lower()
+    if given == "off":
+        mode = origin_pool.DISABLED
+    elif given == "1" and found:
+        mode = origin_pool.QUOTA
+    else:
+        # 할당량 없음, 받을 패키지 없음, 헤더 없는 옛 클라이언트
+        mode = origin_pool.NO_QUOTA_MODE
+    slot = origin_pool.pool.acquire(song_id, mode)
+    if slot is not None:
+        route = "server"
+    else:
+        route = "pixeldrain" if mode == origin_pool.QUOTA else "busy"
     return Response(
         status_code=204,
         headers={

@@ -7,10 +7,11 @@
 - 할당량 없는 사람 전용 슬롯 ORIGIN_NO_QUOTA_SLOTS개(기본 2): pixeldrain 할당량이 없거나 받을 패키지가 없는
   사람(서버 말고는 받을 곳이 없는 사람)이 먼저 차지하고, 다 차면 일반 슬롯을 씁니다.
 
-판정
+판정(클라이언트가 알린 모드)
 1. 캐시에 있으면 프록시가 답하므로 여기 오지 않습니다(항상 서버, 풀과 무관).
-2. 할당량이 있는 사람: 일반 슬롯이 비었으면 서버, 아니면 pixeldrain.
-3. 할당량이 없는 사람: 전용 → 일반 순으로 슬롯을 잡고, 다 차 있어도 서버에서 받습니다(다른 곳이 없음).
+2. QUOTA(할당량이 있는 사람): 일반 슬롯이 비었으면 서버, 아니면 pixeldrain.
+3. NO_QUOTA_MODE(할당량이 없는 사람): 전용 → 일반 순으로 슬롯을 잡고, 다 차 있어도 서버에서 받습니다(다른 곳이 없음).
+4. DISABLED(pixeldrain을 끈 사람): 일반 슬롯만 씁니다. 다 차 있으면 받지 못합니다(busy).
 
 슬롯은 판정 때 잡아 두고(PENDING_SECONDS 안에 전송이 시작되지 않으면 풀림), 그 곡 zip을 실제로 보내는 동안
 (프록시의 캐시 채우기 또는 직접 다운로드) 유지하다 다 보내면 풉니다. 같은 곡은 슬롯 하나를 같이 씁니다(프록시가
@@ -27,6 +28,11 @@ GENERAL = "general"
 NO_QUOTA = "no_quota"
 # 슬롯이 다 찬 상태에서 할당량 없는 사람이 받는 경우(슬롯을 차지하지 않음)
 OVER = "over"
+
+# 클라이언트가 알리는 모드(X-Ebms-Pixeldrain-Quota 1/0/off)
+QUOTA = "quota"
+NO_QUOTA_MODE = "no_quota"
+DISABLED = "disabled"
 
 # 판정 뒤 전송이 시작되기를 기다리는 시간(초)
 PENDING_SECONDS = 60
@@ -60,16 +66,17 @@ class Pool:
     def _used(self, kind: str) -> int:
         return sum(1 for lease in self._leases.values() if lease.kind == kind)
 
-    def _pick(self, has_quota: bool) -> str | None:
-        """빈 슬롯 종류. 할당량이 있는 사람은 일반만, 없는 사람은 전용 → 일반 → OVER."""
-        if not has_quota and self._used(NO_QUOTA) < self.no_quota:
+    def _pick(self, mode: str) -> str | None:
+        """빈 슬롯 종류. 할당량이 있거나 pixeldrain을 끈 사람은 일반만, 할당량 없는 사람은 전용 → 일반 → OVER."""
+        if mode == NO_QUOTA_MODE and self._used(NO_QUOTA) < self.no_quota:
             return NO_QUOTA
         if self._used(GENERAL) < self.general:
             return GENERAL
-        return None if has_quota else OVER
+        return OVER if mode == NO_QUOTA_MODE else None
 
-    def acquire(self, song_id: int, has_quota: bool) -> str | None:
-        """곡을 서버에서 받을 슬롯을 잡습니다. 잡은 종류, 할당량이 있는데 일반 슬롯이 없으면 None(pixeldrain으로)."""
+    def acquire(self, song_id: int, mode: str) -> str | None:
+        """곡을 서버에서 받을 슬롯을 잡습니다. 잡은 종류, 일반 슬롯을 잡지 못하면 None
+        (QUOTA는 pixeldrain으로, DISABLED는 busy)."""
         now = self._clock()
         with self._lock:
             self._cleanup(now)
@@ -78,7 +85,7 @@ class Pool:
                 # 같은 곡을 이미 보내는(보낼) 중이면 같이 씁니다.
                 lease.expires_at = max(lease.expires_at, now + PENDING_SECONDS)
                 return lease.kind
-            kind = self._pick(has_quota)
+            kind = self._pick(mode)
             if kind is not None:
                 self._leases[song_id] = Lease(kind, now + PENDING_SECONDS)
             return kind
@@ -90,7 +97,7 @@ class Pool:
             self._cleanup(now)
             lease = self._leases.get(song_id)
             if lease is None:
-                lease = self._leases[song_id] = Lease(self._pick(False) or OVER, now)
+                lease = self._leases[song_id] = Lease(self._pick(NO_QUOTA_MODE) or OVER, now)
             lease.streams += 1
             if lease.started_at is None:
                 lease.started_at = now

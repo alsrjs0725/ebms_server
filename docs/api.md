@@ -26,7 +26,7 @@ API 버전 3에서 사전 청크(`/api/pre/assethash`, `/api/pre/asset/{chunk_id
 | GET | `/api/pre/manifest/{chunk_id}` | 곡 매니페스트 (JSON) |
 | GET | `/api/pre/song/{song_id}/file?path=` | 곡의 사전 파일 하나 |
 | GET | `/api/play/song/{song_id}` | 곡 zip 다운로드 (티켓) |
-| HEAD | `/api/play/song/{song_id}/source?sha256=` | 곡 zip을 받을 곳(프록시 캐시 HIT, 아니면 홈서버 전송 슬롯에 따라 `X-Ebms-Route: server|pixeldrain`, [download.md](download.md)). 요청 헤더 `X-Ebms-Pixeldrain-Quota: 1|0` |
+| HEAD | `/api/play/song/{song_id}/source?sha256=` | 곡 zip을 받을 곳(프록시 캐시 HIT, 아니면 홈서버 전송 슬롯에 따라 `X-Ebms-Route`(server 또는 pixeldrain), [download.md](download.md)). 요청 헤더 `X-Ebms-Pixeldrain-Quota`(1 또는 0) |
 | POST | `/api/play/song/{song_id}/pixeldrain` | pixeldrain에서 받기 직전 티켓 차감(서버 다운로드와 같은 티켓) |
 
 ## 파일 다운로드 공통 헤더
