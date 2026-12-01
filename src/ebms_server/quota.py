@@ -22,9 +22,15 @@ MINIMUMS = {
     "grant_seconds": 0,
     "pre_monthly_bytes": 0,
     "pre_throttled_kbps": 64,
+    "origin_slots": 0,
+    "origin_no_quota_slots": 0,
 }
 # 정수 컬럼 범위를 넘지 않도록
-MAXIMUMS = {name: 2 ** 31 - 1 for name in MINIMUMS} | {"pre_monthly_bytes": 2 ** 62}
+MAXIMUMS = {name: 2 ** 31 - 1 for name in MINIMUMS} | {
+    "pre_monthly_bytes": 2 ** 62,
+    "origin_slots": 100,
+    "origin_no_quota_slots": 100,
+}
 KST = datetime.timezone(datetime.timedelta(hours=9))
 
 
@@ -91,7 +97,7 @@ def merge_limits(settings: dict[str, int], overrides: dict[str, int | None]) -> 
     """전역 설정에 사용자별 값(None이 아닌 것)을 덮어씁니다."""
     return Limits(**{
         name: overrides[name] if overrides.get(name) is not None else settings[name]
-        for name in constant.DEFAULT_SETTINGS
+        for name in Limits.__dataclass_fields__
     })
 
 

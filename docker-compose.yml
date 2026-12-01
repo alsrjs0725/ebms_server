@@ -81,7 +81,7 @@ services:
       EBMS_TABLE_REFRESH_HOURS: ${EBMS_TABLE_REFRESH_HOURS:-24}
       # gingerrush 색인 갱신 주기(시간, 0이면 끔)
       EBMS_GINGERRUSH_REFRESH_HOURS: ${EBMS_GINGERRUSH_REFRESH_HOURS:-720}
-      # 홈서버 곡 전송 슬롯: 일반(누구나) / 할당량 없는 사람 전용. 바꾸면 컨테이너 재시작 필요(docs/download.md)
+      # 홈서버 곡 전송 슬롯 기본값: 일반(누구나) / 할당량 없는 사람 전용. 관리자 페이지에서 저장한 값이 있으면 그 값을 씀
       EBMS_ORIGIN_SLOTS: ${EBMS_ORIGIN_SLOTS:-2}
       EBMS_ORIGIN_NO_QUOTA_SLOTS: ${EBMS_ORIGIN_NO_QUOTA_SLOTS:-2}
       # 임포트 캐시(EBMS_CACHE_DIR, SSD 등) 한도. 예: 50G. 0이면 끄고 모두 var에 둡니다(docs/deployment.md)

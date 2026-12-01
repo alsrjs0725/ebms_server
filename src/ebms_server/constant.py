@@ -175,4 +175,7 @@ DEFAULT_SETTINGS = {
     # 사전 다운로드: 매달 정상 속도로 받을 수 있는 바이트, 넘은 뒤 속도(Kbps)
     "pre_monthly_bytes": 10 * 1024 ** 3,
     "pre_throttled_kbps": 500,
+    # 홈서버 곡 전송 슬롯 수(origin_pool.py): 일반(누구나) / pixeldrain 할당량 없는 사람 전용
+    "origin_slots": ORIGIN_SLOTS,
+    "origin_no_quota_slots": ORIGIN_NO_QUOTA_SLOTS,
 }

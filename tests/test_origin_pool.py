@@ -8,7 +8,7 @@ from ebms_server.origin_pool import DISABLED, GENERAL, NO_QUOTA, NO_QUOTA_MODE, 
 from test_auth import client, oauth  # noqa: F401  (fixture 재사용)
 from test_client_auth import client_login
 from test_gingerrush import fake_api, package, song_charts
-from test_quota import add_songs, bearer
+from test_quota import add_songs, admin_login, bearer
 
 
 class Clock:
@@ -131,3 +131,18 @@ def test_play_download_holds_slot(tmp_path, client, monkeypatch):
     assert r.status_code == 200
     # 다 보냈으면 슬롯이 풀림
     assert pool.snapshot()["general"]["used"] == 0 and pool.snapshot()["over"] == 0
+
+
+def test_admin_settings_resize_pool(client, monkeypatch):
+    pool = Pool(2, 2, Clock())
+    monkeypatch.setattr(origin_pool, "pool", pool)
+    admin_login(client, monkeypatch)
+    pool.acquire(1, QUOTA)
+    r = client.put("/api/admin/settings", json={"origin_slots": 1, "origin_no_quota_slots": 0})
+    assert r.status_code == 200 and r.json()["origin_slots"] == 1
+    assert pool.snapshot()["general"] == {"used": 1, "size": 1}
+    # 줄인 뒤 새 판정은 새 크기로: 일반 1개가 이미 찼고 전용은 0개
+    assert pool.acquire(2, QUOTA) is None
+    assert pool.acquire(3, NO_QUOTA_MODE) == OVER
+    assert client.put("/api/admin/settings", json={"origin_slots": 101}).status_code == 400
+    assert client.get("/admin").status_code == 200

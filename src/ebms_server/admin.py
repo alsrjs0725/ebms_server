@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingRes
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from . import audit, auth, cache, conflicts, constant, db, download_log, downloads, gingerrush, importer, logs, media_match, quota, staging
+from . import audit, auth, cache, conflicts, constant, db, download_log, downloads, gingerrush, importer, logs, media_match, origin_pool, quota, staging
 from .accounts import User
 from .templating import templates
 
@@ -323,6 +323,7 @@ def put_settings(values: dict, admin: Annotated[User, Depends(web_admin)]):
         settings = quota.update_settings(values)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    origin_pool.apply_settings(settings)
     logger.info(f"settings changed by {admin.id}: {values}")
     return settings
 

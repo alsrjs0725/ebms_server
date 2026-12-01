@@ -8,7 +8,7 @@ import urllib.parse
 from contextlib import asynccontextmanager
 
 from .db import Database
-from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, policies, pre_rebalance, preview, proxy, retention, staging, tables
+from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, origin_pool, policies, pre_rebalance, preview, proxy, quota, retention, staging, tables
 from .templating import templates
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
@@ -183,6 +183,7 @@ async def lifespan(app: FastAPI):
     logging.getLogger(__name__).info("DB is now loading...")
     Database()
     logging.getLogger(__name__).info("DB is loaded.")
+    origin_pool.apply_settings(quota.get_settings())
     threading.Thread(target=background_startup, name="background_startup", daemon=True).start()
     store_stop = threading.Event()
     if constant.STORE_GC_HOURS > 0:

@@ -3,6 +3,9 @@
 프록시(VM) 캐시에 없는 곡은 홈서버가 보내야 하므로(프록시 캐시 채우기 또는 직접), 홈서버 회선을 동시에 쓰는
 곡 수를 슬롯으로 나눠 경로를 정합니다(gingerrush.py의 `/api/play/song/{id}/source`).
 
+슬롯 수는 관리자 페이지 전역 기본값(setting 테이블 origin_slots·origin_no_quota_slots)에서 바꾸며 저장하면 바로
+반영됩니다. 환경변수 EBMS_ORIGIN_SLOTS·EBMS_ORIGIN_NO_QUOTA_SLOTS는 저장한 값이 없을 때의 기본값입니다.
+
 - 일반 슬롯 ORIGIN_SLOTS개(기본 2): pixeldrain 할당량과 관계없이 누구나 씁니다.
 - 할당량 없는 사람 전용 슬롯 ORIGIN_NO_QUOTA_SLOTS개(기본 2): pixeldrain 할당량이 없거나 받을 패키지가 없는
   사람(서버 말고는 받을 곳이 없는 사람)이 먼저 차지하고, 다 차면 일반 슬롯을 씁니다.
@@ -55,6 +58,12 @@ class Pool:
         self._clock = clock
         self._lock = threading.Lock()
         self._leases: dict[int, Lease] = {}
+
+    def resize(self, general: int, no_quota: int) -> None:
+        """슬롯 수를 바꿉니다. 이미 잡힌 슬롯은 그대로 두고 새 판정부터 적용합니다."""
+        with self._lock:
+            self.general = general
+            self.no_quota = no_quota
 
     def _cleanup(self, now: float) -> None:
         for song_id, lease in list(self._leases.items()):
@@ -135,3 +144,8 @@ class Pool:
 
 
 pool = Pool(constant.ORIGIN_SLOTS, constant.ORIGIN_NO_QUOTA_SLOTS)
+
+
+def apply_settings(settings: dict) -> None:
+    """관리자 전역 설정(setting 테이블)의 슬롯 수를 풀에 반영합니다(서버 시작·설정 저장 때)."""
+    pool.resize(settings["origin_slots"], settings["origin_no_quota_slots"])
