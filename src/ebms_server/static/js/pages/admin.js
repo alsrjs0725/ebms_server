@@ -38,6 +38,16 @@ document.getElementById("settings").addEventListener("submit", async (e) => {
     if (await send("PUT", "/api/admin/settings", values(e.target, false))) location.reload();
 });
 
+document.getElementById("runtime").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    // 빈 칸·"환경변수 값"은 null(저장한 값을 지우고 환경변수를 따름)
+    const body = values(e.target, true);
+    e.target.querySelectorAll("select").forEach((select) => {
+        body[select.name] = select.value === "" ? null : select.value === "1";
+    });
+    if (await send("PUT", "/api/admin/runtime-settings", body)) location.reload();
+});
+
 document.querySelectorAll("form.user").forEach((form) => {
     const url = `/api/admin/users/${form.dataset.id}`;
     form.addEventListener("submit", async (e) => {

@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingRes
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from . import audit, auth, cache, conflicts, constant, db, download_log, downloads, gingerrush, importer, logs, media_match, origin_pool, quota, staging
+from . import audit, auth, cache, conflicts, constant, db, download_log, downloads, gingerrush, importer, logs, media_match, origin_pool, pre_rebalance, preview, quota, runtime_settings, staging
 from .accounts import User
 from .templating import templates
 
@@ -238,6 +238,7 @@ def admin_page(
         context={
             "user": user,
             "settings": quota.get_settings(),
+            "runtime": runtime_settings.snapshot(),
             "users": users,
             "q": q,
             "limit": SEARCH_LIMIT,
@@ -300,7 +301,7 @@ def downloads_page(
         context={
             "user": session[0],
             "results": download_log.RESULTS,
-            "retention_days": constant.RETENTION_DOWNLOAD_LOG_DAYS,
+            "retention_days": runtime_settings.get("retention_download_log_days"),
         },
     )
 
@@ -325,6 +326,28 @@ def put_settings(values: dict, admin: Annotated[User, Depends(web_admin)]):
         raise HTTPException(status_code=400, detail=str(e))
     origin_pool.apply_settings(settings)
     logger.info(f"settings changed by {admin.id}: {values}")
+    return settings
+
+
+@router.get("/api/admin/runtime-settings")
+def get_runtime_settings(admin: Annotated[User, Depends(web_admin)]):
+    """재시작 없이 바꾸는 서버 설정(runtime_settings). 이름별 value(지금 값)·saved(저장한 값)·default(환경변수)."""
+    return runtime_settings.snapshot()
+
+
+@router.put("/api/admin/runtime-settings")
+def put_runtime_settings(values: dict, admin: Annotated[User, Depends(web_admin)]):
+    """서버 설정을 저장합니다. 값이 null이면 저장한 값을 지워 환경변수 기본값을 따릅니다."""
+    try:
+        settings = runtime_settings.update(values)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    logger.info(f"runtime settings changed by {admin.id}: {values}")
+    # 켠 작업은 바로 한 번 돌립니다(꺼져 있는 동안 쌓인 일감).
+    if values.get("preview_enabled"):
+        preview.kick()
+    if values.get("pre_rebalance_enabled"):
+        pre_rebalance.kick()
     return settings
 
 

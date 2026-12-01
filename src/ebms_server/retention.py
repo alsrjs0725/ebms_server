@@ -1,13 +1,13 @@
 """개인정보 보유기간이 지난 행을 지우는 정리 작업입니다(docs/privacy.md).
 
-보유기간은 constant.RETENTION_*(env)로 정합니다. 대상 행을 잠그지 않는 SELECT로 먼저 찾고,
+보유기간은 관리자 설정 retention_*(runtime_settings, 기본 env EBMS_RETENTION_*)로 정합니다. 대상 행을 잠그지 않는 SELECT로 먼저 찾고,
 기본 키로 BATCH개씩 지우고 커밋해 다운로드·로그인 요청을 오래 막지 않습니다.
 """
 import logging
 import threading
 import time
 
-from . import constant, db, quota
+from . import constant, db, quota, runtime_settings
 
 logger = logging.getLogger(__name__)
 
@@ -141,12 +141,12 @@ def purge(now: int | None = None) -> dict[str, int]:
     """보유기간이 지난 행을 지우고 항목별로 지운 행 수를 반환합니다. 기간이 0 이하인 항목은 건너뜁니다."""
     now = int(time.time()) if now is None else now
     jobs = [
-        ("inactive_users", purge_inactive_users, constant.RETENTION_INACTIVE_USER_DAYS),
-        ("sessions", purge_sessions, constant.RETENTION_SESSION_DAYS),
-        ("api_keys", purge_api_keys, constant.RETENTION_SESSION_DAYS),
-        ("download_grants", purge_grants, constant.RETENTION_GRANT_DAYS),
-        ("pre_usage", purge_pre_usage, constant.RETENTION_PRE_USAGE_MONTHS),
-        ("download_log", purge_download_log, constant.RETENTION_DOWNLOAD_LOG_DAYS),
+        ("inactive_users", purge_inactive_users, runtime_settings.get("retention_inactive_user_days")),
+        ("sessions", purge_sessions, runtime_settings.get("retention_session_days")),
+        ("api_keys", purge_api_keys, runtime_settings.get("retention_session_days")),
+        ("download_grants", purge_grants, runtime_settings.get("retention_grant_days")),
+        ("pre_usage", purge_pre_usage, runtime_settings.get("retention_pre_usage_months")),
+        ("download_log", purge_download_log, runtime_settings.get("retention_download_log_days")),
     ]
     result = {}
     with db.connect() as con, con.cursor() as cur:
@@ -169,25 +169,24 @@ def purge(now: int | None = None) -> dict[str, int]:
     return result
 
 
-def _loop(stop: threading.Event, interval: float) -> None:
+def _loop(stop: threading.Event) -> None:
     while True:
-        try:
-            deleted = purge()
-            if any(deleted.values()):
-                logger.info(f"retention purge: {deleted}")
-        except Exception:
-            logger.exception("retention purge failed")
-        if stop.wait(interval):
+        if runtime_settings.get("retention_interval_hours") > 0:
+            try:
+                deleted = purge()
+                if any(deleted.values()):
+                    logger.info(f"retention purge: {deleted}")
+            except Exception:
+                logger.exception("retention purge failed")
+        if runtime_settings.wait_hours(stop, "retention_interval_hours"):
             return
 
 
-def start() -> threading.Event | None:
-    """정리 작업 스레드를 시작합니다(시작 직후 한 번, 이후 RETENTION_INTERVAL_HOURS마다). 멈출 때 쓸 Event를 반환합니다."""
-    if constant.RETENTION_INTERVAL_HOURS <= 0:
-        logger.warning("EBMS_RETENTION_INTERVAL_HOURS is 0. Expired personal data is not purged.")
-        return None
+def start() -> threading.Event:
+    """정리 작업 스레드를 시작합니다(시작 직후 한 번, 이후 관리자 설정 retention_interval_hours마다). 멈출 때 쓸 Event를 반환합니다.
+    주기가 0이면 쉬고, 관리자 페이지에서 다시 켜면 이어서 돕니다."""
+    if runtime_settings.get("retention_interval_hours") <= 0:
+        logger.warning("retention interval is 0. Expired personal data is not purged.")
     stop = threading.Event()
-    threading.Thread(
-        target=_loop, args=(stop, constant.RETENTION_INTERVAL_HOURS * 3600), name="retention", daemon=True
-    ).start()
+    threading.Thread(target=_loop, args=(stop,), name="retention", daemon=True).start()
     return stop

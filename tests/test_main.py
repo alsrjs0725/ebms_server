@@ -51,7 +51,7 @@ def test_store_gc_loop_retries_after_error_until_stopped(monkeypatch, caplog):
                 stop.set()
 
     monkeypatch.setattr(main, "Database", FakeDatabase)
-    monkeypatch.setattr(constant, "STORE_GC_HOURS", 0)
+    monkeypatch.setattr(constant, "STORE_GC_HOURS", 1e-6)
 
     main.store_gc_loop(stop)
     # 처음 실패해도 루프는 이어 돌고, stop이 서면 멈춥니다.
@@ -134,10 +134,10 @@ def test_lifespan_without_optional_workers(client, monkeypatch, caplog):
     monkeypatch.setattr(constant, "TABLE_REFRESH_HOURS", 0)
     monkeypatch.setattr(constant, "PUBLIC_URL", "https://ebms.example.com")
 
-    # 설정이 갖춰져 있으면 경고 없이 뜨고, 꺼 둔 작업은 띄우지 않아도 종료가 됩니다.
+    # 설정이 갖춰져 있으면 경고 없이 뜨고, 꺼 둔 작업도 관리자 설정으로 다시 켤 수 있게 띄워 두며 종료가 됩니다.
     with caplog.at_level(logging.WARNING), TestClient(client.app) as c:
         assert c.get("/api/version").status_code == 200
-    assert store_stops == []
+    assert len(store_stops) == 1 and store_stops[0].is_set()
     assert "is not https" not in caplog.text
     assert "No OAuth login" not in caplog.text
     assert "EBMS_SECRET_KEY" not in caplog.text

@@ -29,7 +29,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from . import cache, constant
+from . import cache, constant, runtime_settings
 
 logger = logging.getLogger(__name__)
 
@@ -559,7 +559,7 @@ _again = threading.Event()
 def kick() -> None:
     """미리듣기가 없는(또는 판이 다른) 곡의 미리듣기를 뒤에서 만듭니다. 이미 도는 중이면 끝난 뒤 한 번 더 돕니다."""
     global _worker
-    if not constant.PREVIEW_ENABLED:
+    if not runtime_settings.get("preview_enabled"):
         return
     with _worker_lock:
         if _worker is not None and _worker.is_alive():

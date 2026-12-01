@@ -30,7 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import auth, constant, db, gingerrush, pre_rebalance
+from . import auth, constant, db, gingerrush, pre_rebalance, runtime_settings
 from .accounts import User
 from .admin import _forbidden, web_admin
 from .auth import current_user
@@ -320,15 +320,14 @@ def refresh_all(get: Callable[[str], bytes] | None = None) -> None:
             logger.exception(f"difficulty table {table_id}: refresh failed")
 
 
-def start() -> threading.Event | None:
-    """TABLE_REFRESH_HOURS마다 모든 난이도표를 다시 읽는 스레드를 띄웁니다. 0이면 띄우지 않습니다."""
-    if constant.TABLE_REFRESH_HOURS <= 0:
-        return None
+def start() -> threading.Event:
+    """관리자 설정 table_refresh_hours(기본 EBMS_TABLE_REFRESH_HOURS)마다 모든 난이도표를 다시 읽는 스레드를 띄웁니다.
+    0이면 쉬고, 관리자 페이지에서 다시 켜면 이어서 돕니다(runtime_settings.wait_hours)."""
     stop = threading.Event()
 
     def loop():
         # 시작 직후에는 곡 임포트·백필이 돌므로 한 주기 뒤부터 읽습니다(등록할 때 이미 읽었음).
-        while not stop.wait(constant.TABLE_REFRESH_HOURS * 3600):
+        while not runtime_settings.wait_hours(stop, "table_refresh_hours"):
             refresh_all()
 
     threading.Thread(target=loop, name="difficulty_tables", daemon=True).start()
@@ -445,7 +444,7 @@ def tables_page(
         context={
             "user": session[0],
             "tables": list_tables(),
-            "refresh_hours": constant.TABLE_REFRESH_HOURS,
+            "refresh_hours": runtime_settings.get("table_refresh_hours"),
             "gingerrush": gingerrush.summary(),
         },
     )

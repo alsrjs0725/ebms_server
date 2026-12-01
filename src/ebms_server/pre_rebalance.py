@@ -13,7 +13,7 @@ import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from . import constant
+from . import constant, runtime_settings
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +144,7 @@ _again = threading.Event()
 def kick() -> None:
     """사전 청크 재배치를 뒤에서 돌립니다. 이미 도는 중이면 끝난 뒤 한 번 더 돕니다."""
     global _worker
-    if not constant.PRE_REBALANCE_ENABLED:
+    if not runtime_settings.get("pre_rebalance_enabled"):
         return
     with _worker_lock:
         if _worker is not None and _worker.is_alive():
@@ -170,4 +170,4 @@ def _work() -> None:
             _again.clear()
         if moved:
             # 옮길 곡이 남았을 수 있으므로 쉬었다가 다시 봅니다. 남은 게 없으면 다음 번에 0을 돌려주고 끝납니다.
-            threading.Event().wait(constant.PRE_REBALANCE_PAUSE_SECONDS)
+            threading.Event().wait(runtime_settings.get("pre_rebalance_pause_seconds"))

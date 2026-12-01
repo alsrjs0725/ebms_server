@@ -1,8 +1,9 @@
 """개인정보 보유기간 정리 작업 테스트 (#99)."""
 import logging
 import threading
+import time
 
-from ebms_server import accounts, constant, db as db_module, quota, retention
+from ebms_server import accounts, constant, db as db_module, quota, retention, runtime_settings
 from ebms_server.accounts import Profile
 
 from test_auth import client  # noqa: F401  (fixture 재사용)
@@ -111,9 +112,25 @@ def test_purge_inactive_users(client, monkeypatch):
         assert accounts.get_user(uid) is not None
 
 
-def test_start_disabled(monkeypatch):
+def test_disabled_loop_waits_until_enabled(monkeypatch):
+    """주기가 0이면 지우지 않고 기다리다가, 관리자 설정으로 켜면 바로 이어서 돕니다."""
     monkeypatch.setattr(constant, "RETENTION_INTERVAL_HOURS", 0)
-    assert retention.start() is None
+    calls = []
+    stop = threading.Event()
+
+    def fake_purge():
+        calls.append(1)
+        stop.set()
+        return {}
+
+    monkeypatch.setattr(retention, "purge", fake_purge)
+    thread = threading.Thread(target=retention._loop, args=(stop,))
+    thread.start()
+    time.sleep(0.05)
+    assert calls == []
+    runtime_settings._saved["retention_interval_hours"] = 1e-6
+    thread.join(5)
+    assert calls == [1] and not thread.is_alive()
 
 
 def test_failing_job_does_not_stop_others(client, monkeypatch, caplog):
@@ -151,7 +168,8 @@ def test_loop_logs_and_keeps_running_until_stopped(monkeypatch, caplog):
 
     monkeypatch.setattr(retention, "purge", fake_purge)
     with caplog.at_level(logging.INFO, logger=retention.logger.name):
-        retention._loop(stop, 0)
+        monkeypatch.setattr(constant, "RETENTION_INTERVAL_HOURS", 1e-6)
+        retention._loop(stop)
     messages = [r.getMessage() for r in caplog.records]
     # 지운 것이 있을 때만 남기고, 실패해도 다음 주기에 다시 돕니다.
     assert messages == ["retention purge: {'sessions': 2}", "retention purge failed"]
@@ -162,11 +180,11 @@ def test_start_runs_loop_in_thread(monkeypatch):
     seen = {}
     ran = threading.Event()
 
-    def fake_loop(stop, interval):
-        seen["stop"], seen["interval"] = stop, interval
+    def fake_loop(stop):
+        seen["stop"] = stop
         ran.set()
 
     monkeypatch.setattr(retention, "_loop", fake_loop)
     stop = retention.start()
     assert ran.wait(5)
-    assert seen == {"stop": stop, "interval": 2 * 3600}
+    assert seen == {"stop": stop}
