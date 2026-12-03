@@ -91,3 +91,17 @@ def test_scan_and_detach_existing(client, monkeypatch):
     assert r["unused"] == [2]
     assert client.get("/api/admin/songs/2").status_code == 404
     assert scan(client)["charts"] == []
+
+
+def test_detach_keep_files(client, monkeypatch):
+    """keep_files면 차트만 떼고 곡 zip은 그대로 둡니다."""
+    admin_login(client, monkeypatch)
+    upload(client, "a.zip", make_zip({"a.bms": NOTES, "a_blank.bms": BLANK, "01.ogg": b"x"}))
+    before = client.get("/api/admin/songs/1").json()
+    ids = [c["chart"] for c in scan(client)["charts"]]
+    r = client.post("/api/admin/charts/blank/detach", json={"charts": ids, "keep_files": True}).json()
+    assert r["detached"] == [{"song_id": 1, "charts": ids}]
+    after = client.get("/api/admin/songs/1").json()
+    assert after["sha256"] == before["sha256"]
+    assert [c["sha256"] for c in after["charts"]] == [hashlib.sha256(NOTES).hexdigest()]
+    assert scan(client)["charts"] == []
