@@ -14,6 +14,8 @@ from test_auth import client, oauth  # noqa: F401  (fixture 재사용)
 from test_client_auth import client_login
 
 GB = 1024 ** 3
+MAX_TICKETS = constant.DEFAULT_SETTINGS["max_tickets"]
+REFILL = constant.DEFAULT_SETTINGS["refill_seconds"]
 
 
 def make_song(root, name, extra=None):
@@ -240,11 +242,12 @@ def set_ticket_clock(user_id, seconds_ago):
 
 def test_play_tickets(tmp_path, client, monkeypatch):
     key, user_id = client_login(client, monkeypatch)
-    add_songs(tmp_path, 7)
+    add_songs(tmp_path, MAX_TICKETS + 2)
     h = bearer(key)
 
     me = client.get("/api/me", headers=h).json()
-    assert me["tickets"] == {"available": 5, "max": 5, "refill_seconds": 60, "next_refill_at": None, "next_refill_in": None}
+    assert (MAX_TICKETS, REFILL) == (10, 30)
+    assert me["tickets"] == {"available": 10, "max": 10, "refill_seconds": 30, "next_refill_at": None, "next_refill_in": None}
 
     first = client.get("/api/play/song/1", headers=h)
     assert first.status_code == 200
@@ -253,31 +256,31 @@ def test_play_tickets(tmp_path, client, monkeypatch):
     # 같은 곡은 grant 안에서 다시 차감하지 않습니다(이어받기 포함).
     assert client.get("/api/play/song/1", headers={**h, "Range": "bytes=10-"}).status_code == 206
     assert client.get("/api/play/song/1", headers=h).status_code == 200
-    assert client.get("/api/me", headers=h).json()["tickets"]["available"] == 4
+    assert client.get("/api/me", headers=h).json()["tickets"]["available"] == MAX_TICKETS - 1
 
-    for song_id in (2, 3, 4, 5):
+    for song_id in range(2, MAX_TICKETS + 1):
         assert client.get(f"/api/play/song/{song_id}", headers=h).status_code == 200
     me = client.get("/api/me", headers=h).json()
     assert me["tickets"]["available"] == 0
     assert me["tickets"]["next_refill_at"] is not None
-    assert 1 <= me["tickets"]["next_refill_in"] <= 60
+    assert 1 <= me["tickets"]["next_refill_in"] <= REFILL
 
-    r = client.get("/api/play/song/6", headers=h)
+    r = client.get(f"/api/play/song/{MAX_TICKETS + 1}", headers=h)
     assert r.status_code == 429
     assert r.json() == {"detail": "no download ticket"}
-    assert 1 <= int(r.headers["retry-after"]) <= 60
+    assert 1 <= int(r.headers["retry-after"]) <= REFILL
     # 이미 받은 곡은 계속 받을 수 있고, 304·없는 곡은 티켓과 무관합니다.
     assert client.get("/api/play/song/2", headers=h).status_code == 200
     assert client.get("/api/play/song/99", headers=h).status_code == 404
 
-    # 60초가 지나면 1개가 찹니다.
-    set_ticket_clock(user_id, 61)
-    assert client.get("/api/play/song/6", headers=h).status_code == 200
-    assert client.get("/api/play/song/7", headers=h).status_code == 429
+    # REFILL초가 지나면 1개가 찹니다.
+    set_ticket_clock(user_id, REFILL + 1)
+    assert client.get(f"/api/play/song/{MAX_TICKETS + 1}", headers=h).status_code == 200
+    assert client.get(f"/api/play/song/{MAX_TICKETS + 2}", headers=h).status_code == 429
 
     # 최대치를 넘게 쌓이지 않습니다.
     set_ticket_clock(user_id, 3600)
-    assert client.get("/api/me", headers=h).json()["tickets"]["available"] == 5
+    assert client.get("/api/me", headers=h).json()["tickets"]["available"] == MAX_TICKETS
 
 
 def test_play_not_modified_does_not_charge(tmp_path, client, monkeypatch):
@@ -288,7 +291,7 @@ def test_play_not_modified_does_not_charge(tmp_path, client, monkeypatch):
         etag = f'"{cur.fetchone()[0]}"'
     r = client.get("/api/play/song/1", headers={**bearer(key), "If-None-Match": etag})
     assert r.status_code == 304
-    assert client.get("/api/me", headers=bearer(key)).json()["tickets"]["available"] == 5
+    assert client.get("/api/me", headers=bearer(key)).json()["tickets"]["available"] == MAX_TICKETS
 
 
 def test_grant_expires(tmp_path, client, monkeypatch):
@@ -300,7 +303,7 @@ def test_grant_expires(tmp_path, client, monkeypatch):
         cur.execute("UPDATE download_grant SET expires_at = expires_at - 1801")
         con.commit()
     client.get("/api/play/song/1", headers=h)
-    assert client.get("/api/me", headers=h).json()["tickets"]["available"] == 3
+    assert client.get("/api/me", headers=h).json()["tickets"]["available"] == MAX_TICKETS - 2
 
 
 # ---- 관리자 ----
@@ -339,6 +342,37 @@ def test_admin_settings(tmp_path, client, monkeypatch):
     assert client.get("/admin").status_code == 200
 
 
+def test_ticket_policy_migration(client):
+    """옛 기본값(5개·60초) 그대로인 DB는 한 번만 새 기본값으로 올리고, 관리자가 바꾼 값은 둡니다."""
+    def put(values):
+        with db_module.connect() as con, con.cursor() as cur:
+            for name, value in values.items():
+                cur.execute("UPDATE setting SET value = %s WHERE name = %s", (str(value), name))
+            con.commit()
+
+    def reset():
+        with db_module.connect() as con, con.cursor() as cur:
+            cur.execute("DELETE FROM setting WHERE name = %s", (constant.TICKET_POLICY_SETTING,))
+            con.commit()
+
+    put({"max_tickets": 5, "refill_seconds": 60})
+    reset()
+    Database().generate_database()
+    assert quota.get_settings()["max_tickets"] == MAX_TICKETS
+    assert quota.get_settings()["refill_seconds"] == REFILL
+
+    # 한 번 돈 뒤에는 관리자가 다시 5·60으로 둬도 바꾸지 않습니다.
+    put({"max_tickets": 5, "refill_seconds": 60})
+    Database().generate_database()
+    assert (quota.get_settings()["max_tickets"], quota.get_settings()["refill_seconds"]) == (5, 60)
+
+    # 관리자가 바꾼 값은 그대로(옛 기본값인 항목만 바뀜)
+    put({"max_tickets": 7})
+    reset()
+    Database().generate_database()
+    assert (quota.get_settings()["max_tickets"], quota.get_settings()["refill_seconds"]) == (7, REFILL)
+
+
 def test_admin_user_overrides(tmp_path, client, monkeypatch):
     key, user_id = client_login(client, monkeypatch)
     add_songs(tmp_path, 3)
@@ -367,7 +401,7 @@ def test_admin_user_overrides(tmp_path, client, monkeypatch):
     # null이면 전역 기본값으로 돌아갑니다.
     r = client.put(f"/api/admin/users/{user_id}", json={"max_tickets": None})
     assert r.json()["overrides"]["max_tickets"] is None
-    assert r.json()["tickets"]["max"] == 5
+    assert r.json()["tickets"]["max"] == MAX_TICKETS
     assert r.json()["overrides"]["pre_monthly_bytes"] == 5 * GB
 
     assert client.put(f"/api/admin/users/{user_id}", json={"refill_seconds": 0}).status_code == 400
@@ -441,7 +475,7 @@ def test_admin_user_list_batches_queries(tmp_path, client, monkeypatch):
     for user_id, detail in expected.items():
         assert found[user_id] == detail
     assert found[users[0].id]["oauths"] == ["google", "discord"]
-    assert found[users[1].id]["tickets"]["available"] == 4
+    assert found[users[1].id]["tickets"]["available"] == MAX_TICKETS - 1
     assert found[users[2].id]["pre"]["used_bytes"] == 1234
     assert found[users[3].id]["tickets"]["max"] == 9
 

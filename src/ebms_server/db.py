@@ -1275,8 +1275,23 @@ class Database:
             # 할당량 전역 기본값. 이미 있는 값(관리자가 바꾼 값)은 그대로 둡니다.
             for name, value in constant.DEFAULT_SETTINGS.items():
                 cur.execute("INSERT IGNORE INTO setting (name, value) VALUES (%s, %s)", (name, str(value)))
+            self._migrate_ticket_policy(cur)
             self._migrate_pre_layout(cur)
             con.commit()
+
+    def _migrate_ticket_policy(self, cur) -> None:
+        """티켓 기본값 변경(5개·60초 → 10개·30초)을 이미 있는 DB에 한 번 반영합니다.
+        저장값이 옛 기본값 그대로인 항목만 바꾸고(관리자가 바꾼 값은 둠), 표시를 남겨 다시 돌지 않습니다."""
+        if self._setting(cur, constant.TICKET_POLICY_SETTING) is not None:
+            return
+        for name, old in constant.OLD_TICKET_DEFAULTS.items():
+            cur.execute(
+                "UPDATE setting SET value = %s WHERE name = %s AND value = %s",
+                (str(constant.DEFAULT_SETTINGS[name]), name, str(old)),
+            )
+            if cur.rowcount:
+                self.logger.info(f"generate_database: {name} {old} -> {constant.DEFAULT_SETTINGS[name]}")
+        self._set_setting(cur, constant.TICKET_POLICY_SETTING, "1")
 
     @staticmethod
     def _has_column(cur, table: str, column: str) -> bool:

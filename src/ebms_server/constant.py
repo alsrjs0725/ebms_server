@@ -166,11 +166,15 @@ RETENTION_INACTIVE_USER_DAYS = int(os.environ.get("EBMS_RETENTION_INACTIVE_USER_
 # 정리 작업 주기(시간). 서버가 시작할 때 한 번 돌고 이후 이 간격으로 돕니다. 0이면 정리 작업을 끕니다.
 RETENTION_INTERVAL_HOURS = float(os.environ.get("EBMS_RETENTION_INTERVAL_HOURS", "24"))
 
+# 티켓 정책 변경 전 기본값. 저장값이 이 값 그대로면(관리자가 바꾸지 않았으면) 시작할 때 한 번 새 기본값으로 올립니다.
+OLD_TICKET_DEFAULTS = {"max_tickets": 5, "refill_seconds": 60}
+TICKET_POLICY_SETTING = "ticket_policy_v2"
+
 # 할당량 전역 기본값. 처음 시작할 때 setting 테이블에 넣고, 이후에는 관리자 페이지에서 바꿉니다.
 DEFAULT_SETTINGS = {
     # 플레이 다운로드: 최대 티켓 수, 티켓 1개가 차는 시간(초), 차감 후 같은 곡을 다시 받아도 차감하지 않는 시간(초)
-    "max_tickets": 5,
-    "refill_seconds": 60,
+    "max_tickets": 10,
+    "refill_seconds": 30,
     "grant_seconds": 1800,
     # 사전 다운로드: 매달 정상 속도로 받을 수 있는 바이트, 넘은 뒤 속도(Kbps)
     "pre_monthly_bytes": 10 * 1024 ** 3,
