@@ -11,7 +11,7 @@
   - 예: `curl -H "Authorization: Bearer ebms_ak_..." https://<서버>/api/admin/import/stages`
 - 전역 기본값 일괄 수정: 최대 티켓, 리필 시간, 같은 곡 재차감 없음 시간, 사전 다운로드 월 한도, 초과 후 속도. 처음 시작할 때 기본값을 넣고, 이후 바꾼 값은 재시작해도 유지됩니다.
 - 서버 설정(`/admin/settings`의 **서버 설정**, `GET`·`PUT /api/admin/runtime-settings`): 재시작 없이 바꾸는 값입니다. 저장한 값은 `setting` 테이블에 두고, 칸을 비우면(`null`) 저장한 값을 지워 같은 뜻의 환경변수 값을 따릅니다. 주기는 뒤 스레드가 1분마다 다시 읽어 반영하고, 0이면 그 작업을 쉬었다가 다시 켜면 이어서 돕니다(`src/ebms_server/runtime_settings.py`).
-  - 반복 주기(시간): 난이도표 다시 읽기(`EBMS_TABLE_REFRESH_HOURS`), gingerrush 색인 갱신(`EBMS_GINGERRUSH_REFRESH_HOURS`), 저장소 정리(`EBMS_STORE_GC_HOURS`), 개인정보 정리(`EBMS_RETENTION_INTERVAL_HOURS`)
+  - 반복 주기(시간): 난이도표 다시 읽기(`EBMS_TABLE_REFRESH_HOURS`), gingerrush 색인 갱신(`EBMS_GINGERRUSH_REFRESH_HOURS`), DB 파일 내보내기(`EBMS_DB_EXPORT_HOURS`), 저장소 정리(`EBMS_STORE_GC_HOURS`), 개인정보 정리(`EBMS_RETENTION_INTERVAL_HOURS`)
   - 개인정보 보유기간: `EBMS_RETENTION_*_DAYS`·`_MONTHS`(docs/privacy.md). 바꾸면 처리방침 문구도 고치세요.
   - 임포트 캐시 한도(`EBMS_CACHE_MAX_BYTES`), 미리듣기(`EBMS_PREVIEW`), 폴더 단위 임포트(`EBMS_IMPORT_BY_FOLDER`), 사전 청크 재배치(`EBMS_PRE_REBALANCE`), 재배치·차트 묶음 한 번 용량과 쉬는 시간(`EBMS_PRE_REBALANCE_BYTES`·`_PAUSE_SECONDS`, `EBMS_CHART_PACK_BYTES`·`_PAUSE_SECONDS`)
   - 시크릿·DB 접속·경로·`EBMS_PUBLIC_URL`·`EBMS_ADMIN_USER_IDS`·`EBMS_FORWARDED_ALLOW_IPS`·`EBMS_GINGERRUSH_API`처럼 시작할 때 필요하거나 보안상 env에 두는 값은 env에만 있습니다.
