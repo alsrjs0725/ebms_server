@@ -1,7 +1,3 @@
-document.querySelectorAll("[data-time]").forEach((el) => {
-    el.textContent = new Date(Number(el.dataset.time) * 1000).toLocaleString();
-});
-
 async function send(method, url, body) {
     const res = await fetch(url, {
         method,
@@ -11,7 +7,7 @@ async function send(method, url, body) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("\n") : data.detail;
-        alert(detail || `실패했습니다 (${res.status})`);
+        ui.error(detail || `실패했습니다 (${res.status})`);
         return null;
     }
     return data;
@@ -23,10 +19,10 @@ document.querySelectorAll("form.policy-form").forEach((form) => {
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const effective_on = form.querySelector("[name=effective_on]").value || null;
-        if (await send("POST", `/api/admin/policies/${kind}`, { body: body.value, effective_on })) location.reload();
+        if (await send("POST", `/api/admin/policies/${kind}`, { body: body.value, effective_on })) ui.reload("새 판으로 저장했습니다.");
     });
     form.querySelector("[data-template]").addEventListener("click", async () => {
-        if (!confirm("편집 중인 내용을 기본 템플릿으로 바꿀까요? 저장하기 전에는 공개 페이지가 바뀌지 않습니다.")) return;
+        if (!await ui.confirm({ title: "기본 템플릿 불러오기", body: "편집 중인 내용을 기본 템플릿으로 바꿉니다. 저장하기 전에는 공개 페이지가 바뀌지 않습니다.", ok: "불러오기" })) return;
         const data = await send("GET", `/api/admin/policies/${kind}/template`);
         if (data) body.value = data.body;
     });
@@ -34,7 +30,7 @@ document.querySelectorAll("form.policy-form").forEach((form) => {
 
 document.querySelectorAll("[data-delete]").forEach((button) => {
     button.addEventListener("click", async () => {
-        if (!confirm("이 판을 삭제할까요? 변경 이력에서도 사라집니다.")) return;
-        if (await send("DELETE", `/api/admin/policies/versions/${button.dataset.delete}`)) location.reload();
+        if (!await ui.confirm({ title: "판 삭제", body: "이 판을 삭제합니다. 변경 이력에서도 사라집니다.", ok: "삭제", danger: true })) return;
+        if (await send("DELETE", `/api/admin/policies/versions/${button.dataset.delete}`)) ui.reload("삭제했습니다.");
     });
 });

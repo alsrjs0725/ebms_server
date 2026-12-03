@@ -23,7 +23,7 @@ def test_admin_user_access_is_recorded(client, monkeypatch, caplog):
     client.get(f"/api/admin/users/{user_id}")
     client.put(f"/api/admin/users/{user_id}", json={"status": "banned", "max_tickets": None})
     client.post(f"/api/admin/users/{user_id}/refill")
-    client.get("/admin", params={"q": "alice smith"})
+    client.get("/admin/users", params={"q": "alice smith"})
     # 없는 사용자·잘못된 값은 아무것도 보거나 바꾸지 않았으므로 남기지 않습니다.
     assert client.get("/api/admin/users/nope").status_code == 404
     assert client.put(f"/api/admin/users/{user_id}", json={"role": "x"}).status_code == 400

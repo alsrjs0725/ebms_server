@@ -115,7 +115,7 @@ async function choose(item, choice) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ choices: { [item.path]: choice } }),
     });
-    if (!res.ok) { alert(await detail(res)); return false; }
+    if (!res.ok) { ui.error(await detail(res)); return false; }
     item.choice = choice;
     renderConflictList();
     renderChoice(item);
@@ -907,7 +907,7 @@ conflictAllOld.addEventListener("click", async () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ choices: Object.fromEntries(rest.map((i) => [i.path, "old"])) }),
     });
-    if (!res.ok) { alert(await detail(res)); return; }
+    if (!res.ok) { ui.error(await detail(res)); return; }
     for (const i of rest) i.choice = "old";
     renderConflictList();
     renderChoice(conflict.items[conflict.index]);
@@ -917,13 +917,13 @@ conflictAi.addEventListener("click", async () => {
     const rest = aiPending();
     if (!rest.length) return;
     const unsure = conflict.items.filter((i) => !i.choice && !rest.includes(i)).length;
-    if (!confirm(`AI 추천대로 ${rest.length}개를 고릅니다.${unsure ? ` 추천이 없거나 모르겠다고 한 ${unsure}개는 직접 고르세요.` : ""}`)) return;
+    if (!await ui.confirm({ title: "AI 추천대로 고르기", body: `AI 추천대로 ${rest.length}개를 고릅니다.${unsure ? ` 추천이 없거나 모르겠다고 한 ${unsure}개는 직접 고르세요.` : ""}`, ok: "고르기" })) return;
     const res = await fetch(conflictBase(), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ choices: Object.fromEntries(rest.map((i) => [i.path, i.ai.choice])) }),
     });
-    if (!res.ok) { alert(await detail(res)); return; }
+    if (!res.ok) { ui.error(await detail(res)); return; }
     for (const i of rest) i.choice = i.ai.choice;
     renderConflictList();
     renderChoice(conflict.items[conflict.index]);
@@ -931,12 +931,12 @@ conflictAi.addEventListener("click", async () => {
 
 conflictApply.addEventListener("click", async () => {
     const changes = conflict.items.filter((i) => i.choice === "new").length;
-    if (!confirm(`이 곡만 다시 넣습니다. 새 파일로 바꿈 ${changes}개, 기존 유지 ${conflict.items.length - changes}개.`)) return;
+    if (!await ui.confirm({ title: "충돌 해결 적용", body: `이 곡만 다시 넣습니다. 새 파일로 바꿈 ${changes}개, 기존 유지 ${conflict.items.length - changes}개.`, ok: "적용" })) return;
     conflictApply.disabled = true;
     try {
         await postJson(`${conflictBase()}/apply?slow=${document.getElementById("slow-commit").checked}`);
     } catch (err) {
-        alert(err.message);
+        ui.error(err.message);
         conflictApply.disabled = false;
         return;
     }

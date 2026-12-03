@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{#- 관리자 화면 공통 틀: 위쪽 막대 + 왼쪽 메뉴(좁은 화면에서는 접힘) + 넓은 본문.
+    각 페이지는 {% block nav %}메뉴 키{% endblock %}로 지금 메뉴를 알립니다. -#}
+{% set active = self.nav() | trim %}
+{% macro item(key, href, label) -%}
+<a class="nav-link admin-nav-link{% if active == key %} active{% endif %}" href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>
+    <span>{{ label }}</span><span class="badge rounded-pill d-none" data-badge="{{ key }}"></span>
+</a>
+{%- endmacro %}
+
+{% block body %}
+<nav class="navbar navbar-dark bg-dark px-3">
+    <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-light d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminNav" aria-controls="adminNav" aria-label="관리자 메뉴 열기">메뉴</button>
+        <a class="navbar-brand m-0" href="/admin">EBMS <span class="badge text-bg-warning align-middle">관리자</span></a>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        <span class="navbar-text small d-none d-sm-inline">{{ user.display_name or "내 계정" }}</span>
+        <a class="link-light small" href="/">사용자 화면</a>
+        <form method="post" action="/auth/logout" class="m-0">
+            <button type="submit" class="btn btn-sm btn-outline-light">로그아웃</button>
+        </form>
+    </div>
+</nav>
+<div class="admin-shell">
+    <aside class="offcanvas-lg offcanvas-start admin-nav" tabindex="-1" id="adminNav" aria-label="관리자 메뉴">
+        <div class="offcanvas-header d-lg-none">
+            <h2 class="offcanvas-title h6">관리자 메뉴</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#adminNav" aria-label="닫기"></button>
+        </div>
+        <div class="offcanvas-body">
+            <nav class="nav flex-column w-100 small">
+                {{ item("overview", "/admin", "개요") }}
+                <div class="admin-nav-group">곡</div>
+                {{ item("import", "/admin/import", "임포트 검토") }}
+                {{ item("songs", "/admin/songs", "곡 목록") }}
+                {{ item("deleted", "/admin/songs/deleted", "사용 중지 곡") }}
+                {{ item("tables", "/admin/tables", "난이도표") }}
+                <div class="admin-nav-group">사용자</div>
+                {{ item("users", "/admin/users", "사용자") }}
+                {{ item("downloads", "/admin/downloads", "다운로드 기록") }}
+                <div class="admin-nav-group">안내 글</div>
+                {{ item("notices", "/admin/notices", "공지") }}
+                {{ item("home", "/admin/home", "메인화면 글") }}
+                {{ item("policies", "/admin/policies", "처리방침·약관") }}
+                <div class="admin-nav-group">시스템</div>
+                {{ item("settings", "/admin/settings", "설정") }}
+                {{ item("logs", "/admin/logs", "서버 로그") }}
+                {{ item("api-keys", "/admin/api-keys", "API 키") }}
+            </nav>
+        </div>
+    </aside>
+    <main class="admin-main">
+        {% block content %}{% endblock %}
+    </main>
+</div>
+{#- 저장 결과 알림(admin_ui.js의 ui.toast) -#}
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts" aria-live="polite"></div>
+{#- 확인·입력 창(admin_ui.js의 ui.ask). 브라우저 기본 confirm·prompt 대신 씁니다. -#}
+<div class="modal fade" id="ask-modal" tabindex="-1" aria-labelledby="ask-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="ask-form" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="ask-title"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+            </div>
+            <div class="modal-body">
+                <p class="admin-pre-line mb-2" id="ask-body"></p>
+                <div id="ask-fields"></div>
+                <div class="text-danger small d-none" id="ask-error"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+                <button type="submit" class="btn btn-primary" id="ask-ok">확인</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='/js/admin_ui.js') }}"></script>
+{% block page_scripts %}{% endblock %}
+{% endblock %}

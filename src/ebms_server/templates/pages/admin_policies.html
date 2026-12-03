@@ -1,15 +1,10 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}처리방침·약관 - EBMS{% endblock %}
+{% block title %}처리방침·약관 - EBMS 관리자{% endblock %}
+{% block nav %}policies{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/admin">관리자 홈</a></li>
-        <li class="breadcrumb-item active" aria-current="page">처리방침·약관</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-4">처리방침·약관</h1>
+<h1 class="h4 mb-3">처리방침·약관</h1>
 <p class="text-muted small">
     저장하면 시행일부터 로그인 화면과 모든 페이지 아래의 링크로 보입니다. 시행일을 미래로 두면 그날까지 지금 판을 보여주면서
     "변경 예정"을 알립니다. 이전 판은 변경 이력으로 남습니다. 제목(<code>#</code>), 목록(<code>-</code>), 표(<code>|</code>),
@@ -57,6 +52,6 @@
 {% endfor %}
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', path='/js/pages/admin_policies.js') }}"></script>
 {% endblock %}

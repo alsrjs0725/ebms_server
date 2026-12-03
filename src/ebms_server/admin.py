@@ -219,12 +219,13 @@ def get_user_detail(user_id: str) -> dict:
 
 # ---- 페이지 ----
 
-@router.get("/admin", response_class=HTMLResponse)
-def admin_page(
+@router.get("/admin/users", response_class=HTMLResponse)
+def users_page(
     request: Request,
     session: Annotated[tuple[User, int] | None, Depends(auth.optional_session)],
     q: str = "",
 ):
+    """사용자 목록(최근 로그인 순, 검색). 줄을 누르면 한도·정지·충전을 고치는 칸이 펼쳐집니다."""
     if session is None:
         return auth._login_redirect(request)
     user = session[0]
@@ -234,11 +235,10 @@ def admin_page(
     audit.record(request, user.id, "user.search", [u["id"] for u in users], q=q)
     return templates.TemplateResponse(
         request=request,
-        name="pages/admin.html",
+        name="pages/admin_users.html",
         context={
             "user": user,
             "settings": quota.get_settings(),
-            "runtime": runtime_settings.snapshot(),
             "users": users,
             "q": q,
             "limit": SEARCH_LIMIT,
@@ -247,13 +247,32 @@ def admin_page(
     )
 
 
+@router.get("/admin/settings", response_class=HTMLResponse)
+def settings_page(
+    request: Request,
+    session: Annotated[tuple[User, int] | None, Depends(auth.optional_session)],
+):
+    """전역 기본값(티켓·사전 다운로드 한도·전송 슬롯)과 서버 설정(주기·보유기간·기능)."""
+    if session is None:
+        return auth._login_redirect(request)
+    if not session[0].is_admin:
+        return _forbidden(request)
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/admin_settings.html",
+        context={"user": session[0], "settings": quota.get_settings(), "runtime": runtime_settings.snapshot()},
+    )
+
+
 @router.get("/admin/songs", response_class=HTMLResponse)
+@router.get("/admin/songs/deleted", response_class=HTMLResponse)
 @router.get("/admin/import", response_class=HTMLResponse)
 def songs_page(
     request: Request,
     session: Annotated[tuple[User, int] | None, Depends(auth.optional_session)],
 ):
-    """곡 관리(검색·삭제·파일 보기)와 곡 임포트 탭. /admin/import는 임포트 탭을 엽니다."""
+    """곡 목록(검색·파일 보기·사용 중지), 사용 중지 곡, 임포트 검토. 한 템플릿을 주소에 따라 나눠 보여줍니다.
+    곡 목록은 ?song=번호로 그 곡의 상세를 바로 엽니다."""
     if session is None:
         return auth._login_redirect(request)
     if not session[0].is_admin:
@@ -264,7 +283,7 @@ def songs_page(
         context={
             "user": session[0],
             "formats": constant.BMS_FORMAT,
-            "tab": "import" if request.url.path == "/admin/import" else "songs",
+            "tab": {"/admin/import": "import", "/admin/songs/deleted": "deleted"}.get(request.url.path, "songs"),
             "limit": SEARCH_LIMIT,
         },
     )

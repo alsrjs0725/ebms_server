@@ -1,15 +1,10 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}난이도표 - EBMS{% endblock %}
+{% block title %}난이도표 - EBMS 관리자{% endblock %}
+{% block nav %}tables{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/admin">관리자 홈</a></li>
-        <li class="breadcrumb-item active" aria-current="page">난이도표</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-4">난이도표</h1>
+<h1 class="h4 mb-3">난이도표</h1>
 <p class="text-muted small">
     난이도표 주소(HTML 또는 헤더 JSON)를 등록하면 beatoraja와 같은 방식으로 읽어 차트 목록을 저장합니다.
     사전 청크마다 그 청크에 곡이 있는 난이도표 태그가 붙고, 클라이언트는 고른 난이도표의 청크만 받을 수 있습니다.
@@ -30,7 +25,7 @@
 <h2 class="h5">등록한 난이도표</h2>
 {% if tables %}
 <div class="table-responsive">
-<table class="table table-sm align-middle">
+<table class="table table-sm align-middle table-stack">
     <thead>
         <tr><th>표</th><th>주소</th><th class="text-end">차트</th><th class="text-end">서버에 있는 차트</th><th class="text-end">곡</th><th>마지막으로 읽음</th><th></th></tr>
     </thead>
@@ -77,6 +72,6 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', path='/js/pages/admin_tables.js') }}"></script>
 {% endblock %}

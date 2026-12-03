@@ -1,21 +1,11 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}관리자 홈 - EBMS{% endblock %}
+{% block title %}설정 - EBMS 관리자{% endblock %}
+{% block nav %}settings{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3 mb-0">관리자 홈</h1>
-    <div class="d-flex gap-2">
-        <a class="btn btn-outline-primary" href="/admin/home">메인화면</a>
-        <a class="btn btn-outline-primary" href="/admin/notices">공지</a>
-        <a class="btn btn-outline-primary" href="/admin/policies">처리방침·약관</a>
-        <a class="btn btn-outline-primary" href="/admin/songs">곡 관리</a>
-        <a class="btn btn-outline-primary" href="/admin/tables">난이도표</a>
-        <a class="btn btn-outline-primary" href="/admin/downloads">다운로드 기록</a>
-        <a class="btn btn-outline-primary" href="/admin/logs">서버 로그</a>
-        <a class="btn btn-outline-primary" href="/admin/api-keys">API 키</a>
-    </div>
-</div>
+<h1 class="h4 mb-3">설정</h1>
+<p class="text-muted small">두 묶음은 따로 저장합니다. 사용자별 한도는 <a href="/admin/users">사용자</a>에서 바꿉니다.</p>
 
 <h2 class="h5">전역 기본값</h2>
 <p class="text-muted small">사용자별 값을 비워 둔 모든 사용자에게 적용됩니다. 저장하면 바로 반영됩니다.</p>
@@ -104,65 +94,8 @@
     {{ num("chart_pack_pause_seconds", "차트 묶음 사이 쉬는 시간(초)", "", step="any") }}
     <div class="col-12"><button class="btn btn-primary" type="submit">저장</button></div>
 </form>
-
-<h2 class="h5">사용자</h2>
-<form class="d-flex gap-2 mb-3" method="get" action="/admin">
-    <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="닉네임, 계정 ID" aria-label="사용자 검색">
-    <button class="btn btn-outline-secondary" type="submit">검색</button>
-</form>
-{% if users | length >= limit %}<p class="text-muted small">최근 로그인 순으로 {{ limit }}명까지 보여줍니다.</p>{% endif %}
-
-{% for u in users %}
-<form class="card mb-3 user" data-id="{{ u.id }}">
-    <div class="card-body">
-        <div class="d-flex justify-content-between align-items-start mb-2">
-            <div>
-                <strong>{{ u.display_name or "(이름 없음)" }}</strong>
-                {% if u.role == "admin" %}<span class="badge text-bg-dark">관리자</span>{% endif %}
-                {% if u.status != "active" %}<span class="badge text-bg-danger">정지{% if u.banned_until %} ~<span data-date="{{ u.banned_until }}"></span>{% else %} (무기한){% endif %}</span>{% endif %}
-                <br><small class="text-muted">{{ u.oauths | join(", ") }} · <code>{{ u.id }}</code></small>
-            </div>
-            {% if u.id != user.id %}
-            <button class="btn btn-sm {{ 'btn-outline-success' if u.status != 'active' else 'btn-outline-danger' }}" type="button" data-status="{{ 'active' if u.status != 'active' else 'banned' }}">{{ "정지 해제" if u.status != "active" else "정지" }}</button>
-            {% endif %}
-        </div>
-        <p class="small mb-2">
-            티켓 {{ u.tickets.available }} / {{ u.tickets.max }}
-            {% if u.tickets.next_refill_at %}(다음 리필 <span data-time="{{ u.tickets.next_refill_at }}"></span>){% endif %}
-            · 이번 달({{ u.pre.month }}) 사전 다운로드 {{ "%.2f" | format(u.pre.used_bytes / 1073741824) }} / {{ "%.2f" | format(u.pre.limit_bytes / 1073741824) }} GB
-            {% if u.pre.throttled %}<span class="badge text-bg-warning">감속 중</span>{% endif %}
-        </p>
-        <div class="row g-2 align-items-end">
-            <div class="col-6 col-md-3">
-                <label class="form-label small" for="u-{{ u.id }}-max_tickets">최대 티켓</label>
-                <input class="form-control form-control-sm" type="number" min="0" step="1" id="u-{{ u.id }}-max_tickets" name="max_tickets" value="{{ u.overrides.max_tickets if u.overrides.max_tickets is not none else '' }}" placeholder="기본 {{ settings.max_tickets }}">
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small" for="u-{{ u.id }}-refill_seconds">리필(초)</label>
-                <input class="form-control form-control-sm" type="number" min="1" step="1" id="u-{{ u.id }}-refill_seconds" name="refill_seconds" value="{{ u.overrides.refill_seconds if u.overrides.refill_seconds is not none else '' }}" placeholder="기본 {{ settings.refill_seconds }}">
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small" for="u-{{ u.id }}-pre_monthly_bytes">월 한도(GB)</label>
-                <input class="form-control form-control-sm" type="number" min="0" step="any" id="u-{{ u.id }}-pre_monthly_bytes" name="pre_monthly_bytes" data-gb value="{{ u.overrides.pre_monthly_bytes / 1073741824 if u.overrides.pre_monthly_bytes is not none else '' }}" placeholder="기본 {{ settings.pre_monthly_bytes / 1073741824 }}">
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small" for="u-{{ u.id }}-pre_throttled_kbps">초과 후(Kbps)</label>
-                <input class="form-control form-control-sm" type="number" min="1" step="1" id="u-{{ u.id }}-pre_throttled_kbps" name="pre_throttled_kbps" value="{{ u.overrides.pre_throttled_kbps if u.overrides.pre_throttled_kbps is not none else '' }}" placeholder="기본 {{ settings.pre_throttled_kbps }}">
-            </div>
-        </div>
-        <div class="mt-2 d-flex gap-2">
-            <button class="btn btn-sm btn-primary" type="submit">저장</button>
-            <button class="btn btn-sm btn-outline-primary" type="button" data-refill>티켓 충전</button>
-            <a class="btn btn-sm btn-outline-secondary" href="/admin/downloads?user={{ u.id }}">다운로드 기록</a>
-        </div>
-    </div>
-</form>
-{% else %}
-<p class="text-muted">사용자가 없습니다.</p>
-{% endfor %}
-<p class="text-muted small">사용자별 칸을 비우면 전역 기본값을 따릅니다.</p>
 {% endblock %}
 
-{% block scripts %}
-<script src="{{ url_for('static', path='/js/pages/admin.js') }}"></script>
+{% block page_scripts %}
+<script src="{{ url_for('static', path='/js/pages/admin_settings.js') }}"></script>
 {% endblock %}

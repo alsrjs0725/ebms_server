@@ -1,0 +1,100 @@
+{% extends "admin_base.html" %}
+
+{% block title %}개요 - EBMS 관리자{% endblock %}
+{% block nav %}overview{% endblock %}
+
+{% set GB = 1073741824 %}
+{% block content %}
+<h1 class="h4 mb-3">개요</h1>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">진행 중 작업</div>
+            <div class="admin-stat">{{ o.jobs | length }}</div>
+            {% for j in o.jobs[:2] %}
+            <div class="small text-break mt-1">{{ "commit · " if j.kind == "commit" }}{{ j.name }}{% if j.total %} {{ j.done }}/{{ j.total }}{% endif %}
+                {% if j.slow %}<span class="badge text-bg-secondary">천천히</span>{% endif %}
+                {% if j.failed %}<span class="text-danger">· 실패 {{ j.failed }}</span>{% endif %}</div>
+            {% if j.total %}<div class="progress admin-progress-thin mt-1" role="progressbar" aria-label="진행률" aria-valuenow="{{ (j.done * 100 // j.total) }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" data-width="{{ (j.done * 100 // j.total) }}"></div></div>{% endif %}
+            {% else %}
+            <div class="small text-muted">돌고 있는 임포트·commit이 없습니다.</div>
+            {% endfor %}
+            <a class="small stretched-link" href="/admin/import">임포트 검토 →</a>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card h-100{% if o.stages.units %} border-primary{% endif %}"><div class="card-body">
+            <div class="text-muted small">검토 대기</div>
+            <div class="admin-stat">{{ o.stages.units }}곡</div>
+            <div class="small">묶음 {{ o.stages["items"] | length }}개{% if o.stages.attention %} · <span class="text-danger">처리 필요 {{ o.stages.attention }}</span>{% endif %}</div>
+            <a class="small stretched-link" href="/admin/import">검토하러 가기 →</a>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card h-100{% if o.errors.count %} border-danger{% endif %}"><div class="card-body">
+            <div class="text-muted small">최근 24시간 오류</div>
+            <div class="admin-stat{% if o.errors.count %} text-danger{% endif %}">{{ o.errors.count }}{% if o.errors.more %}+{% endif %}</div>
+            <div class="small text-break">{% for name, n in o.errors.loggers.items() %}{{ name }} {{ n }}{% if not loop.last %} · {% endif %}{% else %}<span class="text-muted">없음</span>{% endfor %}</div>
+            <a class="small stretched-link" href="/admin/logs?level=ERROR">로그 보기 →</a>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">오늘 곡 다운로드</div>
+            <div class="admin-stat">{{ "{:,}".format(o.downloads.total) }}</div>
+            {% set by = o.downloads.by_result %}
+            <div class="small">티켓 없음 {{ by.get("no_ticket", 0) }} · pixeldrain {{ by.get("pixeldrain", 0) + by.get("pixeldrain_free", 0) }}</div>
+            <a class="small stretched-link" href="/admin/downloads">기록 보기 →</a>
+        </div></div>
+    </div>
+</div>
+
+<h2 class="h6">확인이 필요한 일</h2>
+{% set todo = o.tables or o.docs or o.notices.soon or o.api_keys %}
+{% if todo %}
+<ul class="list-group mb-4">
+    {% for t in o.tables %}
+    <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+        <span class="text-break"><span class="badge text-bg-danger me-1">난이도표</span>{{ t.name or "(이름 없음)" }} 읽기 실패: {{ t.error }}</span>
+        <a class="text-nowrap" href="/admin/tables">난이도표로</a>
+    </li>
+    {% endfor %}
+    {% for d in o.docs %}
+    <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+        <span><span class="badge text-bg-warning me-1">안내 글</span>{{ d.title }}{% if d.placeholders %}에 채우지 않은 칸 {{ d.placeholders }}개{% endif %}{% if not d.saved %}{{ " ·" if d.placeholders else "을(를)" }} 아직 저장 안 함{% endif %}</span>
+        <a class="text-nowrap" href="{{ d.href }}">고치기</a>
+    </li>
+    {% endfor %}
+    {% for n in o.notices.soon %}
+    <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+        <span class="text-break"><span class="badge text-bg-info me-1">공지</span>"{{ n.title }}" <span data-time="{{ n.starts_at }}"></span>부터 표시</span>
+        <a class="text-nowrap" href="/admin/notices">공지로</a>
+    </li>
+    {% endfor %}
+    {% for k in o.api_keys %}
+    <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+        <span class="text-break"><span class="badge text-bg-secondary me-1">API 키</span>"{{ k.name }}" <span data-ago="{{ k.expires_at }}"></span> 만료</span>
+        <a class="text-nowrap" href="/admin/api-keys">키 관리</a>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="text-muted small mb-4">지금 확인할 일이 없습니다.</p>
+{% endif %}
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <h2 class="h6">공지</h2>
+        <p class="small mb-0">지금 표시 중 {{ o.notices.live }}개 · <a href="/admin/notices">공지 관리</a></p>
+    </div>
+    {% if o.cache.enabled %}
+    <div class="col-md-6">
+        <h2 class="h6">임포트 캐시</h2>
+        {% set pct = (o.cache.used * 100 // o.cache.max) if o.cache.max else 0 %}
+        <div class="small mb-1">{{ "%.1f" | format(o.cache.used / GB) }} / {{ "%.1f" | format(o.cache.max / GB) }} GB</div>
+        <div class="progress admin-progress-thin" role="progressbar" aria-label="임포트 캐시 사용량" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar{% if pct >= 90 %} bg-danger{% elif pct >= 70 %} bg-warning{% endif %}" data-width="{{ pct }}"></div></div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,15 +1,10 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}메인화면 - EBMS{% endblock %}
+{% block title %}메인화면 - EBMS 관리자{% endblock %}
+{% block nav %}home{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/admin">관리자 홈</a></li>
-        <li class="breadcrumb-item active" aria-current="page">메인화면</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-4">메인화면 <a class="small" href="/">메인화면 보기</a></h1>
+<h1 class="h4 mb-3">메인화면 <a class="small" href="/">메인화면 보기</a></h1>
 <p class="text-muted small">
     소개 글, 클라이언트 다운로드 링크, 문의 연락처 등을 적으면 저장하는 즉시 메인화면 위쪽과 로그인 화면 아래쪽에 보입니다. 비워서 저장하면 아무것도 보여주지 않습니다.
     제목(<code>#</code>), 목록(<code>-</code>), 표(<code>|</code>), 굵게(<code>**</code>), 링크(<code>[글](주소)</code>, http(s)·mailto)를 쓸 수 있습니다.
@@ -35,6 +30,6 @@
 </form>
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', path='/js/pages/admin_home.js') }}"></script>
 {% endblock %}
