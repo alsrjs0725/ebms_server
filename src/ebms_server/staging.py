@@ -556,10 +556,13 @@ def _similar(cur, unit: dict, sounds: list[frozenset[str]], own: set[str]) -> tu
 
 
 def _fill_meta(stage: dict, unit: dict) -> None:
-    """헤더를 읽기 전 버전에서 넣은 곡의 차트를 읽어 채웁니다."""
-    todo = [chart for chart in unit["charts"] if "keys" not in chart]
+    """헤더를 읽기 전 버전에서 넣은 곡의 차트를 읽어 채웁니다. 헤더 인코딩 오류로 남은 차트도 다시 읽습니다
+    (지금은 못 읽는 값도 cp932로 읽으므로(db.chart_meta) 예전 오류가 풀립니다)."""
+    todo = [chart for chart in unit["charts"] if "keys" not in chart or chart.get("error")]
     if not todo:
         return
+    for chart in todo:
+        chart.pop("error", None)
     try:
         contents = _read_charts(stage, unit)
     except (OSError, zipfile.BadZipFile):
@@ -571,9 +574,10 @@ def _fill_meta(stage: dict, unit: dict) -> None:
             _set_meta(chart, contents[chart["path"]])
         except db.ChartEncodingError as e:
             chart.update({field: "" for field in META_HEADERS}, keys={field: "" for field in META_HEADERS}, error=str(e))
-            unit["error"] = "; ".join(filter(None, [unit.get("error"), f"{chart['path']}: {e}"]))
         except (OSError, KeyError, zipfile.BadZipFile):
             chart.update({field: "" for field in META_HEADERS}, keys={field: "" for field in META_HEADERS})
+    errors = [f"{chart['path']}: {chart['error']}" for chart in unit["charts"] if chart.get("error")]
+    unit["error"] = "; ".join(errors) or None
 
 
 def _analyze(stage: dict) -> None:
