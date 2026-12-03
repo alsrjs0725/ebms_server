@@ -47,7 +47,14 @@ function row(item) {
     const song = document.createElement("a");
     song.href = `?song=${item.song_id}`;
     song.textContent = `#${item.song_id}`;
+    song.title = "이 곡의 기록만 보기";
     const songCell = cell(song, " ", item.folder || "");
+    if (!item.song_deleted) {
+        // 곡 상세(파일 구조)로 바로 갑니다.
+        const open = Object.assign(document.createElement("a"), { href: `/admin/songs?song=${item.song_id}`, className: "ms-2 small", textContent: "곡 보기 ↗" });
+        open.dataset.external = "1";
+        songCell.append(open);
+    }
     if (item.song_deleted) songCell.append(" ", Object.assign(document.createElement("span"), { className: "badge text-bg-secondary", textContent: "사용 중지" }));
     const badge = document.createElement("span");
     badge.className = "badge " + (OK.has(item.result) ? "text-bg-success" : "text-bg-danger");
@@ -113,7 +120,7 @@ document.getElementById("refresh").addEventListener("click", () => load());
 // 링크(?user=, ?song=)는 같은 페이지에서 필터만 바꿉니다.
 rows.addEventListener("click", (e) => {
     const a = e.target.closest("a");
-    if (!a) return;
+    if (!a || a.dataset.external) return;
     e.preventDefault();
     for (const [name, value] of new URLSearchParams(a.search)) form.elements[name].value = value;
     load();

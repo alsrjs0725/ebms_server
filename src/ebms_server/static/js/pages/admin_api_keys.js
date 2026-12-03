@@ -1,10 +1,6 @@
-document.querySelectorAll("[data-date]").forEach((el) => {
-    el.textContent = new Date(Number(el.dataset.date) * 1000).toLocaleString();
-});
-
 async function fail(res) {
     const data = await res.json().catch(() => ({}));
-    alert(data.detail || `실패했습니다 (${res.status})`);
+    ui.error(data.detail || `실패했습니다 (${res.status})`);
 }
 
 document.getElementById("create").addEventListener("submit", async (e) => {
@@ -25,9 +21,10 @@ document.getElementById("create").addEventListener("submit", async (e) => {
 
 document.querySelectorAll("[data-revoke]").forEach((button) => {
     button.addEventListener("click", async () => {
-        if (!confirm("이 키를 폐기할까요? 이 키로 하던 호출은 바로 막힙니다.")) return;
+        if (!await ui.confirm({ title: "키 폐기", body: "이 키로 하던 호출은 바로 막힙니다.", ok: "폐기", danger: true })) return;
         const res = await fetch(`/api/admin/api-keys/${button.dataset.revoke}`, { method: "DELETE" });
         if (!res.ok) return fail(res);
         button.closest("tr").remove();
+        ui.toast("키를 폐기했습니다.");
     });
 });

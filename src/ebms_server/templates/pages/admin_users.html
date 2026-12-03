@@ -1,0 +1,86 @@
+{% extends "admin_base.html" %}
+
+{% block title %}사용자 - EBMS 관리자{% endblock %}
+{% block nav %}users{% endblock %}
+
+{% set GB = 1073741824 %}
+{% block content %}
+<h1 class="h4 mb-3">사용자</h1>
+<form class="d-flex gap-2 mb-2" method="get" action="/admin/users" role="search">
+    <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="닉네임, 계정 ID" aria-label="사용자 검색">
+    <button class="btn btn-outline-secondary text-nowrap" type="submit">검색</button>
+</form>
+<p class="text-muted small">최근 로그인 순{% if users | length >= limit %}으로 {{ limit }}명까지{% endif %} 보여줍니다. 줄을 누르면 한도·정지·티켓 충전을 바꿀 수 있습니다. 한도 칸을 비우면 <a href="/admin/settings">전역 기본값</a>을 따릅니다.</p>
+
+{% if users %}
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle small table-stack" id="users">
+    <thead><tr><th scope="col">사용자</th><th scope="col">상태</th><th scope="col" class="text-end">티켓</th><th scope="col" class="text-end">이번 달 사전 다운로드</th><th scope="col"></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    {% set custom = u.overrides.values() | select("ne", none) | list %}
+    <tr class="admin-row-link" data-toggle-user="{{ u.id }}" tabindex="0" aria-expanded="false" aria-controls="user-{{ u.id }}">
+        <td data-label="사용자" class="text-break">
+            <strong>{{ u.display_name or "(이름 없음)" }}</strong>
+            {% if u.role == "admin" %}<span class="badge text-bg-dark">관리자</span>{% endif %}
+            {% if custom %}<span class="badge text-bg-light border" title="사용자별 한도가 있습니다">개별 한도</span>{% endif %}
+            <div class="text-muted"><code>{{ u.id }}</code> · {{ u.oauths | join(", ") }}</div>
+        </td>
+        <td data-label="상태">
+            {% if u.status != "active" %}<span class="badge text-bg-danger">정지{% if u.banned_until %} ~<span data-time="{{ u.banned_until }}"></span>{% else %} (무기한){% endif %}</span>
+            {% else %}<span class="text-success">사용 중</span>{% endif %}
+        </td>
+        <td data-label="티켓" class="text-end text-nowrap">{{ u.tickets.available }} / {{ u.tickets.max }}</td>
+        <td data-label="사전 다운로드" class="text-end text-nowrap">
+            {{ "%.2f" | format(u.pre.used_bytes / GB) }} / {{ "%.2f" | format(u.pre.limit_bytes / GB) }} GB
+            {% if u.pre.throttled %}<span class="badge text-bg-warning">감속 중</span>{% endif %}
+        </td>
+        <td class="text-end"><span class="btn btn-sm btn-link p-0">자세히 ▾</span></td>
+    </tr>
+    <tr class="d-none" id="user-{{ u.id }}">
+        <td colspan="5" class="bg-light">
+            <form class="user p-2" data-id="{{ u.id }}">
+                <p class="small mb-2">
+                    {% if u.tickets.next_refill_at %}다음 티켓 리필 <span data-time="{{ u.tickets.next_refill_at }}"></span> · {% endif %}
+                    <a href="/admin/downloads?user={{ u.id }}">다운로드 기록 보기</a>
+                </p>
+                <div class="row g-2 align-items-end">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small" for="u-{{ u.id }}-max_tickets">최대 티켓</label>
+                        <input class="form-control form-control-sm" type="number" min="0" step="1" id="u-{{ u.id }}-max_tickets" name="max_tickets" value="{{ u.overrides.max_tickets if u.overrides.max_tickets is not none else '' }}" placeholder="기본 {{ settings.max_tickets }}">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small" for="u-{{ u.id }}-refill_seconds">리필(초)</label>
+                        <input class="form-control form-control-sm" type="number" min="1" step="1" id="u-{{ u.id }}-refill_seconds" name="refill_seconds" value="{{ u.overrides.refill_seconds if u.overrides.refill_seconds is not none else '' }}" placeholder="기본 {{ settings.refill_seconds }}">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small" for="u-{{ u.id }}-pre_monthly_bytes">월 한도(GB)</label>
+                        <input class="form-control form-control-sm" type="number" min="0" step="any" id="u-{{ u.id }}-pre_monthly_bytes" name="pre_monthly_bytes" data-gb value="{{ u.overrides.pre_monthly_bytes / GB if u.overrides.pre_monthly_bytes is not none else '' }}" placeholder="기본 {{ settings.pre_monthly_bytes / GB }}">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small" for="u-{{ u.id }}-pre_throttled_kbps">초과 후(Kbps)</label>
+                        <input class="form-control form-control-sm" type="number" min="1" step="1" id="u-{{ u.id }}-pre_throttled_kbps" name="pre_throttled_kbps" value="{{ u.overrides.pre_throttled_kbps if u.overrides.pre_throttled_kbps is not none else '' }}" placeholder="기본 {{ settings.pre_throttled_kbps }}">
+                    </div>
+                </div>
+                <div class="mt-2 d-flex flex-wrap gap-2">
+                    <button class="btn btn-sm btn-primary" type="submit">한도 저장</button>
+                    <button class="btn btn-sm btn-outline-primary" type="button" data-refill>티켓 충전</button>
+                    {% if u.id != user.id %}
+                    <button class="btn btn-sm ms-md-auto {{ 'btn-outline-success' if u.status != 'active' else 'btn-outline-danger' }}" type="button" data-status="{{ 'active' if u.status != 'active' else 'banned' }}" data-name="{{ u.display_name or u.id }}">{{ "정지 해제" if u.status != "active" else "정지…" }}</button>
+                    {% endif %}
+                </div>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p class="text-muted">사용자가 없습니다.</p>
+{% endif %}
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', path='/js/pages/admin_users.js') }}"></script>
+{% endblock %}

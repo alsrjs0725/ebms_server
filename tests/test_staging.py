@@ -177,6 +177,8 @@ def test_skip_ambiguous_and_failures_stay(client, monkeypatch):
     left = detail(client, sid)
     assert sorted(u["folder"] for u in left["items"]) == ["pack/p/allold", "pack/p/both", "pack/p/conflict"]
     assert left["counts"]["failed"] == 2
+    # 처리 필요: 실패 2곡 + 지난 commit에서 충돌난 곡
+    assert left["counts"]["attention"] == 3
     both = units(client, sid)["pack/p/both"]
     assert both["result"]["error"]
     assert set_target(client, sid, both, 2).status_code == 200

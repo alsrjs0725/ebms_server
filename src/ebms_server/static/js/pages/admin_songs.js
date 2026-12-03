@@ -1,13 +1,6 @@
-// ---- 탭 ----
-document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-tab]").forEach((b) => {
-        const on = b === btn;
-        b.classList.toggle("active", on);
-        b.setAttribute("aria-selected", on);
-        document.getElementById(`tab-${b.dataset.tab}`).classList.toggle("d-none", !on);
-    });
-    history.replaceState(null, "", btn.dataset.url);
-}));
+// 곡 목록·사용 중지 곡·임포트 검토 중 지금 보이는 화면(admin_songs.html이 주소에 따라 하나만 보여줌)
+const TAB = !document.getElementById("tab-import").classList.contains("d-none") ? "import"
+    : !document.getElementById("tab-deleted").classList.contains("d-none") ? "deleted" : "songs";
 
 // ---- 곡 목록 ----
 const songRows = document.getElementById("song-rows");
@@ -59,7 +52,7 @@ function renderPager(nav, data, go) {
 
 async function loadSongs(page = 1) {
     const res = await fetch(`/api/admin/songs?${new URLSearchParams({ q: songQuery, page })}`);
-    if (!res.ok) { alert(await detail(res)); return; }
+    if (!res.ok) { ui.error(await detail(res)); return; }
     const data = await res.json();
     if (page > data.pages) return loadSongs(data.pages);  // 마지막 쪽 곡을 사용 중지한 경우
     songPage = data.page;
@@ -98,7 +91,7 @@ let deletedLoaded = false;
 
 async function loadDeleted(page = 1) {
     const res = await fetch(`/api/admin/songs/deleted?${new URLSearchParams({ q: deletedQuery, page })}`);
-    if (!res.ok) { alert(await detail(res)); return; }
+    if (!res.ok) { ui.error(await detail(res)); return; }
     const data = await res.json();
     if (page > data.pages) return loadDeleted(data.pages);  // 마지막 쪽 곡을 복원한 경우
     deletedPage = data.page;
@@ -149,30 +142,34 @@ async function loadDeleted(page = 1) {
 }
 
 async function purgeSong(row, btn) {
-    const typed = prompt(
-        `#${row.song_id} ${row.folder} 곡을 삭제합니다. 서버에 옮겨 둔 파일까지 지워 다시 복원할 수 없습니다.\n` +
-        `제외와 달리 같은 차트를 다시 임포트하면 막지 않습니다.\n\n삭제하려면 곡 번호 ${row.song_id}를 입력하세요.`
-    );
-    if (typed === null) return;
-    if (typed.trim() !== String(row.song_id)) { alert("곡 번호가 맞지 않아 삭제하지 않았습니다."); return; }
+    const ok = await ui.ask({
+        title: `#${row.song_id} ${row.folder} 삭제`,
+        body: "서버에 옮겨 둔 파일까지 지워 다시 복원할 수 없습니다.\n사용 중지와 달리 같은 차트를 다시 임포트하면 막지 않습니다.",
+        fields: [{ name: "id", label: `확인을 위해 곡 번호 ${row.song_id} 입력`, match: row.song_id, required: true }],
+        ok: "삭제",
+        danger: true,
+    });
+    if (!ok) return;
     btn.disabled = true;
     try {
         const res = await fetch(`/api/admin/songs/${row.song_id}/purge`, { method: "POST" });
-        if (!res.ok) { alert(await detail(res)); return; }
+        if (!res.ok) { ui.error(await detail(res)); return; }
         loadDeleted(deletedPage);
+        ui.toast(`#${row.song_id}을(를) 삭제했습니다.`);
     } finally {
         btn.disabled = false;
     }
 }
 
 async function restoreSong(row, btn) {
-    if (!confirm(`#${row.song_id} ${row.folder} 곡을 같은 번호로 복원합니다.`)) return;
+    if (!await ui.confirm({ title: "곡 복원", body: `#${row.song_id} ${row.folder} 곡을 같은 번호로 복원합니다. 클라이언트는 다음 동기화 때 다시 받습니다.`, ok: "복원" })) return;
     btn.disabled = true;
     try {
         const res = await fetch(`/api/admin/songs/${row.song_id}/restore`, { method: "POST" });
-        if (!res.ok) { alert(await detail(res)); return; }
+        if (!res.ok) { ui.error(await detail(res)); return; }
         loadDeleted(deletedPage);
         loadSongs(songPage);
+        ui.toast(`#${row.song_id}을(를) 복원했습니다.`);
     } finally {
         btn.disabled = false;
     }
@@ -183,8 +180,7 @@ document.getElementById("deleted-search").addEventListener("submit", (e) => {
     deletedQuery = document.getElementById("deleted-q").value.trim();
     loadDeleted(1);
 });
-// 탭을 처음 열 때, 그리고 곡을 사용 중지한 뒤 다시 열 때 새로 읽습니다.
-document.querySelector('[data-tab="deleted"]').addEventListener("click", () => { if (!deletedLoaded) loadDeleted(deletedPage); });
+if (TAB === "deleted") loadDeleted(1);
 
 // ---- 파일 구조 ----
 // 파일의 종류: kind(play/pre)와, 차트면 chart. 체크한 종류에 하나라도 속하면 보입니다(종류가 없는 파일은 항상 보임).
@@ -305,7 +301,7 @@ function renderNode(node, songId, base) {
 
 async function openSong(id) {
     const res = await fetch(`/api/admin/songs/${id}`);
-    if (!res.ok) { alert(await detail(res)); return; }
+    if (!res.ok) { ui.error(await detail(res)); return; }
     const song = await res.json();
     currentSong = song;
     songRows.querySelectorAll("tr").forEach((tr) => tr.classList.toggle("table-active", Number(tr.dataset.id) === id));
@@ -320,21 +316,29 @@ async function openSong(id) {
     document.getElementById("song-tree").replaceChildren();
     renderTree();
     songDetail.classList.remove("d-none");
+    document.getElementById("song-placeholder").classList.remove("d-xl-block");  // 넓은 화면 전용 안내를 숨김
+    // 주소(?song=번호)로 이 곡을 다시 열거나 공유할 수 있게 합니다.
+    const params = new URLSearchParams(location.search);
+    params.set("song", song.id);
+    history.replaceState(null, "", `/admin/songs?${params}`);
     songDetail.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 document.getElementById("song-delete").addEventListener("click", async () => {
     const song = currentSong;
     if (!song) return;
-    const reason = prompt(`#${song.id} ${song.folder} 곡을 사용 중지하는 사유를 적으세요(사용 중지 목록에 남습니다).`);
-    if (reason === null) return;
-    const typed = prompt(
-        `#${song.id} ${song.folder} 곡을 사용 중지합니다. 곡 파일은 서버의 var/unused로 옮기고, 번호 ${song.id}는 결번으로 남아 나중에 복원할 수 있습니다.\n` +
-        `사용자 클라이언트에서는 다음 동기화 때 목록에서 사라집니다.\n\n` +
-        `사용 중지하려면 곡 번호 ${song.id}를 입력하세요.`
-    );
-    if (typed === null) return;
-    if (typed.trim() !== String(song.id)) { alert("곡 번호가 맞지 않아 사용 중지하지 않았습니다."); return; }
+    const got = await ui.ask({
+        title: `#${song.id} ${song.folder} 사용 중지`,
+        body: `곡 파일은 서버의 var/unused로 옮기고, 번호 ${song.id}는 결번으로 남아 나중에 복원할 수 있습니다.\n사용자 클라이언트에서는 다음 동기화 때 목록에서 사라집니다.`,
+        fields: [
+            { name: "reason", label: "사유(사용 중지 목록에 남습니다)", placeholder: "예: 키음 오염" },
+            { name: "id", label: `확인을 위해 곡 번호 ${song.id} 입력`, match: song.id, required: true },
+        ],
+        ok: "사용 중지",
+        danger: true,
+    });
+    if (!got) return;
+    const reason = got.reason;
     const btn = document.getElementById("song-delete");
     btn.disabled = true;
     try {
@@ -343,18 +347,25 @@ document.getElementById("song-delete").addEventListener("click", async () => {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ reason }),
         });
-        if (!res.ok) { alert(await detail(res)); return; }
+        if (!res.ok) { ui.error(await detail(res)); return; }
         songDetail.classList.add("d-none");
+        document.getElementById("song-placeholder").classList.add("d-xl-block");
         currentSong = null;
+        history.replaceState(null, "", "/admin/songs");
         loadSongs(songPage);
         deletedLoaded = false;
+        ui.toast(`#${song.id}을(를) 사용 중지했습니다.`);
     } finally {
         btn.disabled = false;
     }
 });
 
 document.getElementById("song-q").value = songQuery;
-loadSongs(1);
+if (TAB === "songs") {
+    loadSongs(1);
+    const opened = Number(new URLSearchParams(location.search).get("song"));
+    if (opened) openSong(opened);
+}
 
 // ---- 곡 임포트 ----
 const MB = 1024 * 1024;
@@ -546,7 +557,8 @@ form.addEventListener("submit", async (e) => {
     busy(false);
     form.reset();
     refreshJobs();
-    if (errors.length) alert("업로드하지 못한 파일이 있습니다.\n" + errors.join("\n"));
+    if (errors.length) ui.error("업로드하지 못한 파일이 있습니다.\n" + errors.join("\n"));
+    else ui.toast("다 올렸습니다. 검토 대기에 푸는 일은 서버가 이어서 합니다.");
 });
 
 cancel.addEventListener("click", () => { cancelled = true; });
@@ -556,7 +568,7 @@ scan.addEventListener("click", async () => {
     try {
         await postJson("/api/admin/import/tmp");
     } catch (err) {
-        alert(err.message);
+        ui.error(err.message);
     } finally {
         scan.disabled = false;
         refreshJobs();
@@ -573,7 +585,7 @@ async function setSpeed(job, slow, button) {
         });
         if (!res.ok) throw new Error(await detail(res));
     } catch (err) {
-        alert(err.message);
+        ui.error(err.message);
     } finally {
         refreshJobs();
     }
@@ -780,8 +792,37 @@ async function refreshJobs() {
     if (jobs.some((j) => j.status === "running")) timer = setTimeout(refreshJobs, 2000);
 }
 
+// 맨 위 작업 막대: 돌고 있는 작업 요약(아래 "작업 기록"으로 이동)
+function renderBanner(jobs) {
+    const banner = document.getElementById("job-banner");
+    const running = jobs.filter((j) => j.status === "running");
+    banner.classList.toggle("d-none", !running.length);
+    if (!running.length) return;
+    banner.replaceChildren(...running.map((job) => {
+        const line = document.createElement("div");
+        line.className = "d-flex flex-wrap align-items-center gap-2";
+        const name = job.kind === "tmp" ? "var/tmp" : job.name;
+        const failed = job.songs.filter((s) => s.error).length;
+        const text = `${job.kind === "commit" ? "commit 중" : "푸는 중"} · ${name}` +
+            (job.total ? ` ${job.done}/${job.total}` : " (곡을 찾는 중)") + (job.slow ? " · 천천히" : "") + (failed ? ` · 실패 ${failed}` : "");
+        line.append(Object.assign(document.createElement("span"), { className: "text-break", textContent: text }));
+        if (job.total) {
+            const p = document.createElement("div");
+            p.className = "progress admin-progress-thin flex-grow-1";
+            const b = document.createElement("div");
+            b.className = "progress-bar";
+            b.style.width = `${Math.floor((job.done / job.total) * 100)}%`;
+            p.append(b);
+            line.append(p);
+        }
+        line.append(Object.assign(document.createElement("a"), { href: "#jobs-section", className: "ms-auto", textContent: "자세히" }));
+        return line;
+    }));
+}
+
 function renderJobs() {
     const jobs = lastJobs;
+    renderBanner(jobs);
     const box = document.getElementById("jobs");
     // 펼쳐 둔 목록은 새로 그려도 유지합니다.
     const opened = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.key));
@@ -855,7 +896,9 @@ async function loadStages() {
             status.className = "badge ms-2 " + (stage.status === "ready" ? "text-bg-info" : "text-bg-primary");
             status.textContent = ({ ready: "검토 대기", staging: "푸는 중", committing: "등록 중" })[stage.status];
             const meta = document.createElement("div");
-            meta.textContent = `${new Date(stage.created_at * 1000).toLocaleString()} · ${stageCounts(stage)}`;
+            const c = stage.counts;
+            meta.textContent = `곡 ${stage.units}개 · ${size(stage.size)} · ${new Date(stage.created_at * 1000).toLocaleString()}`;
+            if (c.attention) meta.append(" · ", Object.assign(document.createElement("span"), { className: "fw-semibold", textContent: `처리 필요 ${c.attention}` }));
             btn.append(title, status);
             if (stage.cached) {
                 const cached = document.createElement("span");
@@ -889,7 +932,7 @@ async function loadStage(page = 1) {
     const params = new URLSearchParams({ page, show: stageShow.value, q: stageQ.value.trim(), sort: stageSort.value });
     const res = await fetch(`/api/admin/import/stages/${currentStage.id}?${params}`);
     if (res.status === 404) { currentStage = null; stageCard.classList.add("d-none"); loadStages(); return; }
-    if (!res.ok) { alert(await detail(res)); return; }
+    if (!res.ok) { ui.error(await detail(res)); return; }
     const stage = await res.json();
     currentStage = stage;
     stagePage = stage.page;
@@ -899,12 +942,49 @@ async function loadStage(page = 1) {
     document.getElementById("stage-error").textContent = stage.error || (stage.status !== "ready" ? "작업 중이라 바꿀 수 없습니다. 끝나면 새로 읽습니다." : "");
     const locked = stage.status !== "ready";
     for (const id of ["stage-analyze", "stage-commit", "stage-discard"]) document.getElementById(id).disabled = locked;
+    renderChips(stage);
+    renderCommitBar(stage);
     const rows = document.getElementById("unit-rows");
     rows.replaceChildren(...stage.items.flatMap((unit) => unitRows(stage, unit, locked)));
     document.getElementById("unit-empty").classList.toggle("d-none", stage.items.length > 0);
     renderPager(document.getElementById("unit-pager"), stage, loadStage);
     stageCard.classList.remove("d-none");
     if (locked) { clearTimeout(timer); timer = setTimeout(refreshJobs, 2000); }
+}
+
+// 판정 거르기 칩. 처리 필요를 맨 앞에 두고, 0개인 칩은 숨깁니다(지금 고른 칩은 남김).
+const CHIPS = [
+    ["attention", "처리 필요", "danger"], ["", "전체", "secondary"], ["new", "새 곡", "success"], ["add", "기존 곡에 추가", "secondary"],
+    ["ambiguous", "여러 곡과 겹침", "warning"], ["unused", "사용 중지 곡과 겹침", "danger"], ["similar", "비슷한 곡", "info"],
+    ["missing", "에셋 누락", "warning"], ["changed", "대상 바꿈", "primary"], ["failed", "등록 불가·실패", "danger"],
+];
+function renderChips(stage) {
+    const box = document.getElementById("stage-chips");
+    const c = stage.counts;
+    box.replaceChildren(...CHIPS.filter(([key]) => key === "" || c[key] || stageShow.value === key).map(([key, text, color]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const on = stageShow.value === key;
+        btn.className = `btn btn-sm ${on ? `btn-${color}` : `btn-outline-${color}`}`;
+        btn.setAttribute("aria-pressed", on);
+        btn.textContent = `${text} ${key === "" ? stage.units : c[key]}`;
+        btn.addEventListener("click", () => { stageShow.value = key; loadStage(1); });
+        return btn;
+    }));
+}
+
+// 아래 고정 commit 막대: 누르면 무엇이 몇 곡 들어가는지
+function renderCommitBar(stage) {
+    const c = stage.counts;
+    const going = stage.units - c.skip;
+    const summary = document.getElementById("commit-summary");
+    summary.replaceChildren(`commit하면 ${going}곡 등록 시도 · 새 곡 ${c.new} · 기존 곡에 추가 ${c.add} · 제외 ${c.skip}`);
+    if (c.attention) {
+        const warn = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-link btn-sm p-0 ms-2 text-danger align-baseline", textContent: `처리 필요 ${c.attention}곡 먼저 보기` });
+        warn.addEventListener("click", () => { stageShow.value = "attention"; loadStage(1); });
+        summary.append(warn);
+    }
+    document.getElementById("stage-commit").textContent = `commit ${going}곡`;
 }
 
 function songName(stage, id) {
@@ -1060,7 +1140,7 @@ async function saveUnit(unit, target, charts) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ target, charts }),
     });
-    if (!res.ok) alert(await detail(res));
+    if (!res.ok) ui.error(await detail(res));
     await loadStage(stagePage);
     loadStages();
 }
@@ -1181,7 +1261,7 @@ document.getElementById("stage-analyze").addEventListener("click", async (e) => 
     try {
         await postJson(`/api/admin/import/stages/${currentStage.id}/analyze`);
     } catch (err) {
-        alert(err.message);
+        ui.error(err.message);
     }
     await loadStage(stagePage);
     loadStages();
@@ -1190,13 +1270,15 @@ document.getElementById("stage-analyze").addEventListener("click", async (e) => 
 document.getElementById("stage-commit").addEventListener("click", async () => {
     const stage = currentStage;
     const c = stage.counts;
-    let msg = `${stage.name}의 곡 ${stage.units}개를 지정한 대로 등록합니다(제외 ${c.skip}개).`;
+    let msg = `${stage.name}의 곡 ${stage.units - c.skip}개를 지정한 대로 등록합니다(제외 ${c.skip}개).`;
+    if (c.attention) msg += `\n처리 필요로 표시한 곡 ${c.attention}개는 확인하지 않았다면 실패나 충돌로 남을 수 있습니다.`;
     if (c.ambiguous) msg += `\n여러 곡과 겹치는 곡 ${c.ambiguous}개 중 자동으로 둔 곡은 실패로 남습니다.`;
-    if (!confirm(msg)) return;
+    if (!await ui.confirm({ title: "commit", body: msg, ok: "commit" })) return;
     try {
         await postJson(`/api/admin/import/stages/${stage.id}/commit?slow=${document.getElementById("slow-commit").checked}`);
+        ui.toast("commit을 시작했습니다. 진행 상황은 위 막대에 보입니다.");
     } catch (err) {
-        alert(err.message);
+        ui.error(err.message);
     }
     await loadStage(stagePage);
     loadStages();
@@ -1205,12 +1287,13 @@ document.getElementById("stage-commit").addEventListener("click", async () => {
 
 document.getElementById("stage-discard").addEventListener("click", async () => {
     const stage = currentStage;
-    if (!confirm(`${stage.name}의 곡 ${stage.units}개를 등록하지 않고 버립니다. 풀어 둔 파일은 지워집니다.`)) return;
+    if (!await ui.confirm({ title: "묶음 폐기", body: `${stage.name}의 곡 ${stage.units}개를 등록하지 않고 버립니다. 풀어 둔 파일은 지워집니다.`, ok: "폐기", danger: true })) return;
     const res = await fetch(`/api/admin/import/stages/${stage.id}`, { method: "DELETE" });
-    if (!res.ok) { alert(await detail(res)); return; }
+    if (!res.ok) { ui.error(await detail(res)); return; }
     currentStage = null;
     stageCard.classList.add("d-none");
     loadStages();
+    ui.toast("묶음을 폐기했습니다.");
 });
 
-refreshJobs();
+if (TAB === "import") refreshJobs();

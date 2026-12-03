@@ -8,7 +8,7 @@ import urllib.parse
 from contextlib import asynccontextmanager
 
 from .db import Database
-from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, origin_pool, policies, pre_rebalance, preview, proxy, quota, retention, runtime_settings, staging, tables
+from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, origin_pool, overview, policies, pre_rebalance, preview, proxy, quota, retention, runtime_settings, staging, tables
 from .templating import templates
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
@@ -246,6 +246,7 @@ app.include_router(downloads.router)
 app.include_router(proxy.router)
 app.include_router(gingerrush.router)
 app.include_router(admin.router)
+app.include_router(overview.router)
 app.include_router(api_keys.router)
 app.include_router(mcp.router)
 app.include_router(notices.router)

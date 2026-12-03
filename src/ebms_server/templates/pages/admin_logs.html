@@ -1,15 +1,10 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}서버 로그 - EBMS{% endblock %}
+{% block title %}서버 로그 - EBMS 관리자{% endblock %}
+{% block nav %}logs{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/admin">관리자 홈</a></li>
-        <li class="breadcrumb-item active" aria-current="page">서버 로그</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-4">서버 로그</h1>
+<h1 class="h4 mb-3">서버 로그</h1>
 
 <form id="filter" class="row g-2 mb-2">
     <div class="col-sm-3 col-md-2">
@@ -43,6 +38,6 @@
 <button class="btn btn-outline-primary btn-sm d-none" type="button" id="more">더 보기</button>
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', path='/js/pages/admin_logs.js') }}"></script>
 {% endblock %}

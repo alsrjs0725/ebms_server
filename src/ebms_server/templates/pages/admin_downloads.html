@@ -1,15 +1,10 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}다운로드 기록 - EBMS{% endblock %}
+{% block title %}다운로드 기록 - EBMS 관리자{% endblock %}
+{% block nav %}downloads{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/admin">관리자 홈</a></li>
-        <li class="breadcrumb-item active" aria-current="page">다운로드 기록</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-4">다운로드 기록</h1>
+<h1 class="h4 mb-3">다운로드 기록</h1>
 
 <form id="filter" class="row g-2 mb-2">
     <div class="col-sm-5 col-md-4">
@@ -31,7 +26,7 @@
 <p class="text-muted small" id="info">곡 플레이 다운로드(곡 zip) 요청을 최신순으로 보여줍니다.{% if retention_days > 0 %} {{ retention_days }}일이 지난 기록은 지워집니다.{% endif %}</p>
 
 <div class="table-responsive">
-    <table class="table table-sm small align-top">
+    <table class="table table-sm small align-top table-stack">
         <thead><tr><th class="w-11em">시각</th><th>사용자</th><th>곡</th><th class="w-11em">결과</th></tr></thead>
         <tbody id="rows"></tbody>
     </table>
@@ -39,6 +34,6 @@
 <nav id="pager" aria-label="쪽"></nav>
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', path='/js/pages/admin_downloads.js') }}"></script>
 {% endblock %}

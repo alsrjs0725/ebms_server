@@ -35,9 +35,13 @@ def test_songs_require_admin(client, monkeypatch):
 def test_search_and_files(client, monkeypatch):
     admin_login(client, monkeypatch)
     page = client.get("/admin/songs")
-    assert page.status_code == 200 and "곡 관리" in page.text
-    # 예전 주소는 임포트 탭을 엽니다.
-    assert 'data-tab="import" data-url="/admin/import" aria-controls="tab-import" aria-selected="true"' in client.get("/admin/import").text
+    assert page.status_code == 200 and "곡 목록" in page.text
+    # 주소마다 그 화면만 보이고, 왼쪽 메뉴에서 그 항목이 선택됩니다.
+    for path, tab in (("/admin/songs", "songs"), ("/admin/songs/deleted", "deleted"), ("/admin/import", "import")):
+        text = client.get(path).text
+        assert f'<div id="tab-{tab}">' in text, path
+        assert text.count('class="d-none"') >= 2, path
+        assert f'href="{path}" aria-current="page"' in text, path
 
     wav = os.urandom(3000)
     upload(client, "Alpha.zip", make_zip({"a.bms": b"#TITLE A\n", "snd/kick.wav": wav}))

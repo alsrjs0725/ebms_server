@@ -9,9 +9,6 @@ function toLocal(unix) {
 document.querySelectorAll("input[data-unix]").forEach((input) => {
     if (input.dataset.unix) input.value = toLocal(Number(input.dataset.unix));
 });
-document.querySelectorAll("[data-time]").forEach((el) => {
-    el.textContent = new Date(Number(el.dataset.time) * 1000).toLocaleString();
-});
 
 function values(form) {
     const unix = (name) => {
@@ -37,7 +34,7 @@ async function send(method, url, body) {
     if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("\n") : data.detail;
-        alert(detail || `실패했습니다 (${res.status})`);
+        ui.error(detail || `실패했습니다 (${res.status})`);
         return false;
     }
     return true;
@@ -45,17 +42,34 @@ async function send(method, url, body) {
 
 document.getElementById("create").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (await send("POST", "/api/admin/notices", values(e.target))) location.reload();
+    if (await send("POST", "/api/admin/notices", values(e.target))) ui.reload("공지를 등록했습니다.");
 });
 
 document.querySelectorAll("form.notice").forEach((form) => {
     const url = `/api/admin/notices/${form.dataset.id}`;
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        if (await send("PUT", url, values(form))) location.reload();
+        if (await send("PUT", url, values(form))) ui.reload("공지를 저장했습니다.");
     });
     form.querySelector("[data-delete]").addEventListener("click", async () => {
-        if (!confirm("이 공지를 삭제할까요?")) return;
-        if (await send("DELETE", url)) location.reload();
+        if (!await ui.confirm({ title: "공지 삭제", body: "이 공지를 삭제합니다.", ok: "삭제", danger: true })) return;
+        if (await send("DELETE", url)) ui.reload("공지를 삭제했습니다.");
     });
 });
+
+// 목록 줄을 누르면 아래에 편집 칸을 펼칩니다(저장 뒤에도 #notice-번호로 유지).
+function toggle(id, open) {
+    const row = document.querySelector(`[data-toggle-notice="${id}"]`);
+    const detail = document.getElementById(`notice-${id}`);
+    if (!row || !detail) return;
+    const show = open ?? detail.classList.contains("d-none");
+    detail.classList.toggle("d-none", !show);
+    row.setAttribute("aria-expanded", show);
+    row.classList.toggle("table-active", show);
+    if (show) history.replaceState(null, "", `#notice-${id}`);
+}
+document.querySelectorAll("[data-toggle-notice]").forEach((row) => {
+    row.addEventListener("click", () => toggle(row.dataset.toggleNotice));
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(row.dataset.toggleNotice); } });
+});
+if (location.hash.startsWith("#notice-")) toggle(location.hash.slice(8), true);

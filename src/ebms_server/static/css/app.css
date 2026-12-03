@@ -113,3 +113,141 @@
 .conflict-diff .hunk {
     color: var(--bs-info-text-emphasis);
 }
+
+/* ---- 관리자 화면 공통 틀(admin_base.html) ---- */
+.admin-shell {
+    display: flex;
+    min-height: calc(100vh - 56px);
+}
+
+.admin-nav {
+    background: var(--bs-light);
+    border-right: 1px solid var(--bs-border-color);
+}
+
+@media (min-width: 992px) {
+    .admin-nav {
+        width: 220px;
+        flex: 0 0 220px;
+    }
+
+    .admin-nav .offcanvas-body {
+        display: block;
+        padding: 1rem .75rem;
+    }
+
+    /* 긴 화면을 내려도 메뉴는 위에 붙어 있습니다. */
+    .admin-nav .offcanvas-body > nav {
+        position: sticky;
+        top: 1rem;
+    }
+}
+
+.admin-nav-link {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--bs-body-color);
+    border-radius: .375rem;
+    padding: .3rem .6rem;
+}
+
+.admin-nav-link:hover {
+    background: var(--bs-gray-200);
+    color: var(--bs-body-color);
+}
+
+.admin-nav-link.active {
+    background: var(--bs-primary);
+    color: #fff;
+}
+
+.admin-nav-group {
+    color: var(--bs-secondary-color);
+    font-size: .75rem;
+    letter-spacing: .04em;
+    margin: 1rem .6rem .25rem;
+}
+
+.admin-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 1200px;
+    padding: 1.5rem 1rem 3rem;
+}
+
+@media (min-width: 768px) {
+    .admin-main {
+        padding: 1.5rem 2rem 3rem;
+    }
+}
+
+.admin-pre-line {
+    white-space: pre-line;
+}
+
+.admin-stat {
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.admin-progress-thin {
+    height: 6px;
+}
+
+.admin-row-link {
+    cursor: pointer;
+}
+
+/* 곡 목록 + 오른쪽 상세(넓은 화면). 좁으면 아래로 쌓입니다. */
+@media (min-width: 1200px) {
+    .admin-sticky {
+        position: sticky;
+        top: 1rem;
+        max-height: calc(100vh - 2rem);
+        overflow-y: auto;
+    }
+}
+
+/* 임포트 검토의 아래 고정 commit 막대 */
+.admin-commit-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--bs-body-bg);
+    border-top: 1px solid var(--bs-border-color);
+    box-shadow: 0 -4px 8px rgba(0, 0, 0, .05);
+}
+
+.admin-chips .btn {
+    white-space: nowrap;
+}
+
+/* 좁은 화면에서 표를 카드처럼: 각 칸 앞에 data-label을 붙여 세로로 쌓습니다. */
+@media (max-width: 767.98px) {
+    .table-stack thead {
+        display: none;
+    }
+
+    .table-stack tr {
+        display: block;
+        border-bottom: 1px solid var(--bs-border-color);
+        padding: .5rem 0;
+    }
+
+    .table-stack td {
+        display: block;
+        border: 0;
+        padding: .15rem .25rem;
+        text-align: left !important;
+    }
+
+    /* 칸 이름은 내용 위에 작게 */
+    .table-stack td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: .75rem;
+        color: var(--bs-secondary-color);
+    }
+}

@@ -1,74 +1,66 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}곡 관리 - EBMS{% endblock %}
+{% block title %}{{ {"songs": "곡 목록", "deleted": "사용 중지 곡", "import": "임포트 검토"}[tab] }} - EBMS 관리자{% endblock %}
+{% block nav %}{{ tab }}{% endblock %}
 
+{#- 곡 목록·사용 중지 곡·임포트 검토는 한 스크립트(admin_songs.js)를 쓰므로 한 템플릿에 두고 주소에 맞는 것만 보여줍니다. -#}
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/admin">관리자 홈</a></li>
-        <li class="breadcrumb-item active" aria-current="page">곡 관리</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-3">곡 관리</h1>
-
-<ul class="nav nav-tabs mb-4" role="tablist">
-    <li class="nav-item" role="presentation">
-        <button class="nav-link{% if tab == 'songs' %} active{% endif %}" type="button" role="tab" data-tab="songs" data-url="/admin/songs" aria-controls="tab-songs" aria-selected="{{ 'true' if tab == 'songs' else 'false' }}">곡 목록</button>
-    </li>
-    <li class="nav-item" role="presentation">
-        <button class="nav-link" type="button" role="tab" data-tab="deleted" data-url="/admin/songs" aria-controls="tab-deleted" aria-selected="false">사용 중지</button>
-    </li>
-    <li class="nav-item" role="presentation">
-        <button class="nav-link{% if tab == 'import' %} active{% endif %}" type="button" role="tab" data-tab="import" data-url="/admin/import" aria-controls="tab-import" aria-selected="{{ 'true' if tab == 'import' else 'false' }}">곡 임포트</button>
-    </li>
-</ul>
-
-<div id="tab-songs" role="tabpanel"{% if tab != 'songs' %} class="d-none"{% endif %}>
-<form id="song-search" class="d-flex gap-2 mb-2" role="search">
-    <input class="form-control" type="search" id="song-q" placeholder="곡 번호, 폴더명, 차트 파일명" aria-label="곡 검색">
-    <button class="btn btn-primary text-nowrap" type="submit">검색</button>
-</form>
-<p class="text-muted small">최근 등록한 곡부터 한 쪽에 {{ limit }}곡씩 보여줍니다. 곡을 누르면 파일 구조를 보고 파일을 받거나 곡을 사용 중지할 수 있습니다.</p>
-<div class="table-responsive">
-    <table class="table table-sm table-hover align-middle small">
-        <thead><tr><th scope="col">번호</th><th scope="col">폴더</th><th scope="col" class="text-end">차트</th><th scope="col" class="text-end">크기</th></tr></thead>
-        <tbody id="song-rows"></tbody>
-    </table>
-</div>
-<p class="text-muted small d-none" id="song-empty">찾는 곡이 없습니다.</p>
-<nav class="mb-4" id="song-pager" aria-label="곡 목록 쪽"></nav>
-
-<div class="card d-none" id="song-detail">
-    <div class="card-body">
-        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-            <div>
-                <h2 class="h5 mb-1" id="song-title"></h2>
-                <div class="text-muted small" id="song-meta"></div>
-            </div>
-            <div class="d-flex gap-2 flex-shrink-0">
-                <a class="btn btn-sm btn-outline-primary" id="song-zip" href="#">zip 받기</a>
-                <button class="btn btn-sm btn-outline-danger" type="button" id="song-delete">사용 중지</button>
+<div id="tab-songs"{% if tab != 'songs' %} class="d-none"{% endif %}>
+<h1 class="h4 mb-3">곡 목록</h1>
+<div class="row g-4">
+    <div class="col-xl-7">
+        <form id="song-search" class="d-flex gap-2 mb-2" role="search">
+            <input class="form-control" type="search" id="song-q" placeholder="곡 번호, 폴더명, 차트 파일명" aria-label="곡 검색">
+            <button class="btn btn-primary text-nowrap" type="submit">검색</button>
+        </form>
+        <p class="text-muted small">최근 등록한 곡부터 한 쪽에 {{ limit }}곡씩. 곡을 누르면 파일 구조를 보고 파일을 받거나 사용 중지할 수 있습니다.</p>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle small">
+                <thead><tr><th scope="col">번호</th><th scope="col">폴더</th><th scope="col" class="text-end">차트</th><th scope="col" class="text-end">크기</th></tr></thead>
+                <tbody id="song-rows"></tbody>
+            </table>
+        </div>
+        <p class="text-muted small d-none" id="song-empty">찾는 곡이 없습니다.</p>
+        <nav class="mb-2" id="song-pager" aria-label="곡 목록 쪽"></nav>
+    </div>
+    <div class="col-xl-5">
+        <div class="admin-sticky">
+            <p class="text-muted small border rounded p-3 d-none d-xl-block" id="song-placeholder">왼쪽에서 곡을 고르면 여기에 파일 구조가 보입니다.</p>
+            <div class="card d-none" id="song-detail">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                        <div class="text-break">
+                            <h2 class="h5 mb-1" id="song-title"></h2>
+                            <div class="text-muted small" id="song-meta"></div>
+                        </div>
+                        <div class="d-flex gap-2 flex-shrink-0">
+                            <a class="btn btn-sm btn-outline-primary" id="song-zip" href="#">zip 받기</a>
+                            <button class="btn btn-sm btn-outline-danger" type="button" id="song-delete">사용 중지…</button>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-3 small mb-2" id="file-filter" role="group" aria-label="보일 파일 종류">
+                        <span class="text-muted">보기:</span>
+                        <label class="form-check form-check-inline m-0"><input class="form-check-input" type="checkbox" value="play" checked> 플레이 <span class="text-muted" data-count="play"></span></label>
+                        <label class="form-check form-check-inline m-0"><input class="form-check-input" type="checkbox" value="pre" checked> 사전 <span class="text-muted" data-count="pre"></span></label>
+                        <label class="form-check form-check-inline m-0"><input class="form-check-input" type="checkbox" value="chart" checked> 차트 <span class="text-muted" data-count="chart"></span></label>
+                    </div>
+                    <div class="small text-break" id="song-tree"></div>
+                </div>
             </div>
         </div>
-        <div class="d-flex flex-wrap gap-3 small mb-2" id="file-filter" role="group" aria-label="보일 파일 종류">
-            <span class="text-muted">보기:</span>
-            <label class="form-check form-check-inline m-0"><input class="form-check-input" type="checkbox" value="play" checked> 플레이 <span class="text-muted" data-count="play"></span></label>
-            <label class="form-check form-check-inline m-0"><input class="form-check-input" type="checkbox" value="pre" checked> 사전 <span class="text-muted" data-count="pre"></span></label>
-            <label class="form-check form-check-inline m-0"><input class="form-check-input" type="checkbox" value="chart" checked> 차트 <span class="text-muted" data-count="chart"></span></label>
-        </div>
-        <div class="small" id="song-tree"></div>
     </div>
 </div>
 </div>
 
-<div id="tab-deleted" role="tabpanel" class="d-none">
+<div id="tab-deleted"{% if tab != 'deleted' %} class="d-none"{% endif %}>
+<h1 class="h4 mb-3">사용 중지 곡</h1>
 <form id="deleted-search" class="d-flex gap-2 mb-2" role="search">
     <input class="form-control" type="search" id="deleted-q" placeholder="곡 번호, 폴더명, 사유" aria-label="사용 중지한 곡 검색">
     <button class="btn btn-primary text-nowrap" type="submit">검색</button>
 </form>
 <p class="text-muted small">사용 중지한 곡은 서버의 <code>var/unused/곡번호/</code>에 곡 zip과 차트를 옮겨 두고, 번호는 결번으로 남겨 다른 곡에 쓰지 않습니다. <strong>복원</strong>하면 같은 번호로 되돌아가고 클라이언트는 다음 동기화 때 다시 받습니다. 그 사이 같은 차트를 다른 곡으로 임포트했다면 복원할 수 없습니다.</p>
 <div class="table-responsive">
-    <table class="table table-sm align-middle small">
+    <table class="table table-sm align-middle small table-stack">
         <thead><tr><th scope="col">번호</th><th scope="col">폴더</th><th scope="col">사유</th><th scope="col">중지</th><th scope="col"></th></tr></thead>
         <tbody id="deleted-rows"></tbody>
     </table>
@@ -77,18 +69,38 @@
 <nav class="mb-4" id="deleted-pager" aria-label="사용 중지한 곡 쪽"></nav>
 </div>
 
-<div id="tab-import" role="tabpanel"{% if tab != 'import' %} class="d-none"{% endif %}>
-<p class="text-muted small">
+<div id="tab-import"{% if tab != 'import' %} class="d-none"{% endif %}>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h4 mb-0">임포트 검토</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#import-add" aria-expanded="false" aria-controls="import-add">곡 올리기·가져오기</button>
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#import-help" aria-expanded="false" aria-controls="import-help">도움말</button>
+    </div>
+</div>
+<div class="alert alert-primary py-2 small d-none" id="job-banner" role="status"></div>
+<div class="collapse" id="import-help">
+    <div class="card card-body small text-muted mb-3">
+        <p class="text-muted small">
     올리거나 가져온 곡은 바로 등록하지 않고 <strong>검토 대기</strong>에 둡니다. 곡마다 새 곡인지, 어느 기존 곡에 붙는지 확인하고
     필요하면 곡 단위나 채보 단위로 넣을 곳을 바꾼 뒤 <strong>commit</strong>하면 그때 등록합니다.
 </p>
-<h2 class="h5">zip·rar·7z 업로드</h2>
+        <p class="mb-0">
+            <strong>자동</strong>은 판정대로 넣습니다(새 곡이거나 겹치는 차트가 있는 곡에 추가. 겹치는 차트가 없고 곡에 없는 키음이 있으면, 그 키음을 가지고 이름·작곡가·BPM·장르 중 하나 이상 같은 곡을 후보로 보여주고(합쳐서 키음 80% 이상), 키음이 다 갖춰지고 항목이 2개 이상 같은 곡이 맨 앞에 하나면 그 곡에 추가. 키음이 다 든 곡은 그 키음을 80% 이상 가진 곡을 중복 의심 후보로만 보여줌). <strong>새 곡</strong>으로 바꾸면 이미 다른 곡에 있는 채보는 원래 곡에 두고 나머지만 새 곡이 됩니다.
+            <strong>채보</strong>를 펼쳐 채보마다 넣을 곳을 따로 정할 수 있고, 그때는 채보가 가리키는 키음·BGA·배너와 어느 채보도 가리키지 않는 파일이 함께 갑니다.
+            commit하면 잘 들어간 곡은 목록에서 빠지고, 실패하거나 충돌(같은 경로에 내용이 다른 파일)이 난 곡은 남습니다.
+            "천천히"는 작은 단위로 나눠 등록하고 사이사이 쉬어서 등록하는 동안에도 서비스가 느려지지 않게 합니다.
+        </p>
+    </div>
+</div>
+<div class="collapse" id="import-add">
+    <div class="card card-body mb-3">
+        <h2 class="h6">zip·rar·7z 올리기</h2>
 <p class="text-muted small">
     차트 파일({{ formats | join(", ") }})이 있는 폴더를 곡 하나로 봅니다. zip 하나에 곡 여러 개가 있어도 되고,
     zip 최상위에 차트가 있으면 zip 이름을 곡 폴더명으로 씁니다(rar·7z도 같음). rar 분할 압축(<code>이름.part1.rar</code>·<code>이름.part2.rar</code>…, 또는 <code>이름.rar</code>·<code>이름.r00</code>…)은 볼륨을 모두 함께 선택하세요.
     큰 파일도 조각으로 나눠 올리고, 검토 대기에 푸는 일은 서버에서 이어서 하므로 다 올린 뒤에는 페이지를 닫아도 됩니다.
 </p>
-<form id="upload" class="mb-5">
+        <form id="upload" class="mb-4">
     <div class="mb-3">
         <label class="form-label" for="files">zip·rar·7z 파일(여러 개 선택 가능)</label>
         <input class="form-control" type="file" id="files" name="files" multiple required>
@@ -102,46 +114,38 @@
     <button class="btn btn-primary" type="submit">업로드</button>
     <button class="btn btn-outline-secondary d-none" type="button" id="cancel">업로드 취소</button>
 </form>
-
-<h2 class="h5">var/tmp 가져오기</h2>
+        <h2 class="h6">서버 var/tmp에서 가져오기</h2>
 <p class="text-muted small">서버의 <code>var/tmp/</code>에 있는 곡 폴더와 zip·rar·7z(분할 압축은 볼륨을 모두 같은 폴더에)를 검토 대기로 옮깁니다(서버를 시작할 때는 가져오지 않습니다). 옮긴 폴더와 다 푼 zip·rar·7z는 <code>var/tmp/</code>에서 사라집니다.
     수 GB 이상이면 웹 업로드보다 zip을 내부망으로 서버의 <code>var/tmp/</code>에 복사(SMB, scp 등)한 뒤 누르는 편이 훨씬 빠릅니다. 복사 중에 누르지 않도록, 다른 이름으로 복사한 뒤 <code>.zip</code>·<code>.rar</code>·<code>.7z</code> 등 원래 이름으로 바꾸세요.</p>
-<div class="mb-5">
+<div>
     <button class="btn btn-outline-primary" type="button" id="scan">var/tmp 가져오기</button>
 </div>
+    </div>
+</div>
 
-<h2 class="h5">검토 대기</h2>
-<p class="small text-muted d-none" id="cache-usage"></p>
-<div id="stages" class="mb-3"><p class="text-muted small">검토할 묶음이 없습니다.</p></div>
+<div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2">
+    <h2 class="h6 mb-2">검토 대기 묶음</h2>
+    <p class="small text-muted mb-2 d-none" id="cache-usage"></p>
+</div>
+<div id="stages" class="mb-3"><p class="text-muted small">검토할 묶음이 없습니다. "곡 올리기·가져오기"로 곡을 넣으세요.</p></div>
 
-<div class="card d-none mb-5" id="stage">
+<div class="card d-none mb-4" id="stage">
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
-            <div>
+            <div class="text-break">
                 <h3 class="h6 mb-1" id="stage-title"></h3>
                 <div class="text-muted small" id="stage-meta"></div>
                 <div class="text-warning-emphasis small" id="stage-error"></div>
             </div>
             <div class="d-flex gap-2 flex-wrap align-items-center">
                 <button class="btn btn-sm btn-outline-secondary" type="button" id="stage-analyze" title="지금 DB 기준으로 판정을 다시 합니다">다시 판정</button>
-                <div class="form-check m-0 small">
-                    <input class="form-check-input" type="checkbox" id="slow-commit">
-                    <label class="form-check-label" for="slow-commit">천천히</label>
-                </div>
-                <button class="btn btn-sm btn-primary" type="button" id="stage-commit">commit</button>
-                <button class="btn btn-sm btn-outline-danger" type="button" id="stage-discard">폐기</button>
+                <button class="btn btn-sm btn-outline-danger" type="button" id="stage-discard">묶음 폐기</button>
             </div>
         </div>
-        <p class="text-muted small mb-2">
-            <strong>자동</strong>은 판정대로 넣습니다(새 곡이거나 겹치는 차트가 있는 곡에 추가. 겹치는 차트가 없고 곡에 없는 키음이 있으면, 그 키음을 가지고 이름·작곡가·BPM·장르 중 하나 이상 같은 곡을 후보로 보여주고(합쳐서 키음 80% 이상), 키음이 다 갖춰지고 항목이 2개 이상 같은 곡이 맨 앞에 하나면 그 곡에 추가. 키음이 다 든 곡은 그 키음을 80% 이상 가진 곡을 중복 의심 후보로만 보여줌). <strong>새 곡</strong>으로 바꾸면 이미 다른 곡에 있는 채보는 원래 곡에 두고 나머지만 새 곡이 됩니다.
-            <strong>채보</strong>를 펼쳐 채보마다 넣을 곳을 따로 정할 수 있고, 그때는 채보가 가리키는 키음·BGA·배너와 어느 채보도 가리키지 않는 파일이 함께 갑니다.
-            commit하면 잘 들어간 곡은 목록에서 빠지고, 실패하거나 충돌(같은 경로에 내용이 다른 파일)이 난 곡은 남습니다.
-            "천천히"는 작은 단위로 나눠 등록하고 사이사이 쉬어서 등록하는 동안에도 서비스가 느려지지 않게 합니다.
-        </p>
-        <div class="row g-2 mb-2">
-            <div class="col-sm-4 col-md-3">
-                <select class="form-select form-select-sm" id="stage-show" aria-label="판정으로 거르기">
+        <div class="d-flex flex-wrap gap-1 mb-2 admin-chips" id="stage-chips" role="group" aria-label="판정으로 거르기"></div>
+        <select class="form-select form-select-sm" id="stage-show" hidden aria-label="판정으로 거르기">
                     <option value="">모든 곡</option>
+                    <option value="attention">처리 필요(등록 불가·충돌·여러 곡/사용 중지 곡과 겹침)</option>
                     <option value="new">새 곡</option>
                     <option value="add">기존 곡에 추가</option>
                     <option value="ambiguous">여러 곡과 겹침</option>
@@ -151,6 +155,9 @@
                     <option value="failed">등록 불가·commit 실패·충돌</option>
                     <option value="missing">에셋 누락(차트가 쓰는 키음·BGA·이미지가 없음)</option>
                 </select>
+        <div class="row g-2 mb-2">
+            <div class="col-sm-8 col-md-9">
+                <input class="form-control form-control-sm" type="search" id="stage-q" placeholder="폴더명, 채보 파일명, 곡 이름·작곡가·장르" aria-label="곡 검색">
             </div>
             <div class="col-sm-4 col-md-3">
                 <select class="form-select form-select-sm" id="stage-sort" aria-label="정렬">
@@ -159,12 +166,9 @@
                     <option value="files_asc">파일 적은 순</option>
                 </select>
             </div>
-            <div class="col-sm-4 col-md-6">
-                <input class="form-control form-control-sm" type="search" id="stage-q" placeholder="폴더명, 채보 파일명, 곡 이름·작곡가·장르" aria-label="곡 검색">
-            </div>
         </div>
         <div class="table-responsive">
-            <table class="table table-sm align-middle small">
+            <table class="table table-sm align-middle small table-stack">
                 <thead><tr><th scope="col">폴더</th><th scope="col">판정</th><th scope="col">넣을 곳</th><th scope="col" class="text-end">크기</th></tr></thead>
                 <tbody id="unit-rows"></tbody>
             </table>
@@ -172,9 +176,17 @@
         <p class="text-muted small d-none" id="unit-empty">보일 곡이 없습니다.</p>
         <nav id="unit-pager" aria-label="검토 대기 곡 쪽"></nav>
     </div>
+    <div class="card-footer admin-commit-bar d-flex flex-wrap align-items-center gap-2 small">
+        <span class="me-auto" id="commit-summary"></span>
+        <div class="form-check m-0" title="작은 단위로 나눠 등록하고 사이사이 쉬어서, 등록하는 동안에도 서비스가 느려지지 않게 합니다.">
+            <input class="form-check-input" type="checkbox" id="slow-commit">
+            <label class="form-check-label" for="slow-commit">천천히(서비스 영향 적음)</label>
+        </div>
+        <button class="btn btn-sm btn-primary" type="button" id="stage-commit">commit</button>
+    </div>
 </div>
 
-<h2 class="h5">작업</h2>
+<h2 class="h6 mt-4" id="jobs-section">작업 기록</h2>
 <p class="text-muted small">서버를 다시 시작하면 목록은 비워집니다(검토 대기는 남음). 지난 기록과 자세한 오류는 <a href="/admin/logs?logger=ebms_server.importer">서버 로그</a>에서 볼 수 있습니다.</p>
 <div class="row g-2 mb-2" id="filter">
     <div class="col-sm-4 col-md-3">
@@ -224,7 +236,7 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', path='/js/pages/admin_songs.js') }}"></script>
 <script src="{{ url_for('static', path='/js/pages/admin_conflicts.js') }}"></script>
 {% endblock %}

@@ -59,7 +59,7 @@ def test_admin_api_and_page(client, monkeypatch):
     assert kicked == ["preview"]
     assert client.put("/api/admin/runtime-settings", json={"retention_grant_days": -9}).status_code == 400
     assert client.get("/api/admin/runtime-settings").json()["preview_enabled"]["value"] is True
-    page = client.get("/admin")
+    page = client.get("/admin/settings")
     assert page.status_code == 200
     assert 'id="r-cache_max_bytes"' in page.text and 'value="5.0"' in page.text
 

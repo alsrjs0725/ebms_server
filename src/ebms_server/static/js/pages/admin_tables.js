@@ -1,7 +1,3 @@
-document.querySelectorAll("[data-time]").forEach((el) => {
-    el.textContent = new Date(Number(el.dataset.time) * 1000).toLocaleString();
-});
-
 async function send(method, url, body) {
     const res = await fetch(url, {
         method,
@@ -11,16 +7,16 @@ async function send(method, url, body) {
     if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("\n") : data.detail;
-        alert(detail || `실패했습니다 (${res.status})`);
+        ui.error(detail || `실패했습니다 (${res.status})`);
         return false;
     }
     return true;
 }
 
-async function busy(button, action) {
+async function busy(button, action, done = "완료했습니다.") {
     button.disabled = true;
     try {
-        if (await action()) location.reload();
+        if (await action()) ui.reload(done);
     } finally {
         button.disabled = false;
     }
@@ -29,19 +25,19 @@ async function busy(button, action) {
 document.getElementById("create").addEventListener("submit", (e) => {
     e.preventDefault();
     const button = e.submitter;
-    busy(button, () => send("POST", "/api/admin/tables", { url: e.target.querySelector("[name=url]").value }));
+    busy(button, () => send("POST", "/api/admin/tables", { url: e.target.querySelector("[name=url]").value }), "난이도표를 등록했습니다.");
 });
 
 document.querySelectorAll("tr[data-id]").forEach((row) => {
     const url = `/api/admin/tables/${row.dataset.id}`;
     const refresh = row.querySelector("[data-refresh]");
-    refresh.addEventListener("click", () => busy(refresh, () => send("POST", `${url}/refresh`)));
+    refresh.addEventListener("click", () => busy(refresh, () => send("POST", `${url}/refresh`), "다시 읽었습니다."));
     const del = row.querySelector("[data-delete]");
-    del.addEventListener("click", () => {
-        if (!confirm("이 난이도표를 삭제할까요? 클라이언트에서 이 표를 고른 사용자는 다음 동기화부터 받지 않습니다.")) return;
-        busy(del, () => send("DELETE", url));
+    del.addEventListener("click", async () => {
+        if (!await ui.confirm({ title: "난이도표 삭제", body: "클라이언트에서 이 표를 고른 사용자는 다음 동기화부터 받지 않습니다.", ok: "삭제", danger: true })) return;
+        busy(del, () => send("DELETE", url), "삭제했습니다.");
     });
 });
 
 const gingerrush = document.querySelector("[data-gingerrush-refresh]");
-gingerrush?.addEventListener("click", () => busy(gingerrush, () => send("POST", "/api/admin/gingerrush/refresh")));
+gingerrush?.addEventListener("click", () => busy(gingerrush, () => send("POST", "/api/admin/gingerrush/refresh"), "갱신을 시작했습니다. 몇 분 걸립니다."));

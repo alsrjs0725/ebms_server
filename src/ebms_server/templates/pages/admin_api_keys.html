@@ -1,15 +1,10 @@
-{% extends "auth_base.html" %}
+{% extends "admin_base.html" %}
 
-{% block title %}API 키 - EBMS{% endblock %}
+{% block title %}API 키 - EBMS 관리자{% endblock %}
+{% block nav %}api-keys{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/admin">관리자 홈</a></li>
-        <li class="breadcrumb-item active" aria-current="page">API 키</li>
-    </ol>
-</nav>
-<h1 class="h3 mb-3">API 키</h1>
+<h1 class="h4 mb-3">API 키</h1>
 <p class="text-muted small">
     실제 서버에서 API를 직접 호출해 시험할 때 쓰는 키입니다. 만든 관리자의 권한으로 동작하며,
     그 계정이 관리자가 아니게 되거나 정지되면 바로 막힙니다. 계정 조작(로그인 수단 해제·로그아웃·탈퇴)과 키 관리는 키로 할 수 없습니다.
@@ -33,7 +28,7 @@
     <code id="created-key" class="user-select-all"></code>
 </div>
 
-<table class="table table-sm align-middle">
+<table class="table table-sm align-middle table-stack">
     <thead><tr><th>이름</th><th>키</th><th>만든 관리자</th><th>만든 때</th><th>마지막 사용</th><th>만료</th><th></th></tr></thead>
     <tbody>
     {% for k in keys %}
@@ -53,6 +48,6 @@
 </table>
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', path='/js/pages/admin_api_keys.js') }}"></script>
 {% endblock %}

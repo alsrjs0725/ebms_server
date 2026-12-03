@@ -1086,7 +1086,7 @@ def _require_ready(stage: dict) -> None:
 
 def _counts(stage: dict) -> dict:
     counts = {kind: 0 for kind in SUGGESTIONS}
-    counts.update(changed=0, skip=0, failed=0, missing=0)
+    counts.update(changed=0, skip=0, failed=0, missing=0, attention=0)
     for unit in stage["units"]:
         kind = (unit.get("suggestion") or {}).get("kind")
         if kind in counts:
@@ -1099,12 +1099,23 @@ def _counts(stage: dict) -> dict:
             counts["failed"] += 1
         if unit.get("missing"):
             counts["missing"] += 1
+        if _attention(unit):
+            counts["attention"] += 1
     return counts
 
 
 def _failed(unit: dict) -> bool:
     """등록할 수 없는 곡(차트 헤더 인코딩 오류)이거나 지난 commit에서 실패한 곡."""
     return bool(unit.get("error") or (unit.get("result") and unit["result"].get("error")))
+
+
+def _attention(unit: dict) -> bool:
+    """관리자가 손봐야 하는 곡: 등록 불가·commit 실패, 지난 commit의 충돌·보류, 여러 곡이나 사용 중지 곡과 겹침. 제외한 곡은 뺍니다."""
+    if _effective_skip(unit):
+        return False
+    result = unit.get("result") or {}
+    kind = (unit.get("suggestion") or {}).get("kind")
+    return _failed(unit) or bool(result.get("conflicts") or result.get("render_held")) or kind in ("ambiguous", "unused")
 
 
 def _changed(unit: dict) -> bool:
@@ -1163,6 +1174,8 @@ def _matches(unit: dict, show: str, q: str) -> bool:
     if show == "failed" and not _failed(unit):
         return False
     if show == "missing" and not unit.get("missing"):
+        return False
+    if show == "attention" and not _attention(unit):
         return False
     if q:
         text = "\n".join(
