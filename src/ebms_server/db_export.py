@@ -7,7 +7,7 @@
   chart/chart_00001.<sha256 앞 16자>.zip    차트 청크(/api/pre/chart/{id}와 같은 바이트)
   pre/pre_00001.<sha256 앞 16자>.zip        사전 청크(/api/pre/asset/{id})
   manifest/manifest_00001.<sha256 앞 16자>.json.gz  매니페스트 청크(/api/pre/manifest/{id}, gzip, 해시는 푼 JSON의 sha256)
-  charts.<sha256 앞 16자>.json.gz        [[차트 sha256, md5, 곡 id], ...] (사용자 난이도표를 로컬에서 맞출 때)
+  charts.<sha256 앞 16자>.json.gz        [[차트 sha256, md5, 곡 id, 곡 zip 크기], ...] (사용자 난이도표를 로컬에서 맞출 때)
 ```
 
 파일 이름에 해시가 들어 있어 바뀐 청크만 새로 쓰고, 목차가 더 가리키지 않는 옛 파일은 목차를 쓴 뒤 지웁니다.
@@ -94,8 +94,10 @@ def all_sources() -> dict[int, list[dict]]:
 
 
 def _chart_rows(cur) -> bytes:
-    cur.execute("SELECT id, md5, song_id FROM chart WHERE song_id IS NOT NULL ORDER BY id")
-    rows = [[r[0], r[1], r[2]] for r in cur.fetchall()]
+    cur.execute(
+        "SELECT c.id, c.md5, c.song_id, s.size FROM chart c JOIN song s ON s.id = c.song_id ORDER BY c.id"
+    )
+    rows = [[r[0], r[1], r[2], r[3]] for r in cur.fetchall()]
     return json.dumps(rows, separators=(",", ":")).encode()
 
 

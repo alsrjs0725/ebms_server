@@ -48,7 +48,7 @@ def test_export_matches_api(tmp_path, client, monkeypatch):
 
     charts = json.loads(gzip.decompress((out / index["charts"]["file"]).read_bytes()))
     assert {r[0] for r in charts} == set(song_charts(1) + song_charts(2))
-    assert all(len(r[1]) == 32 and r[2] in (1, 2) for r in charts)
+    assert all(len(r[1]) == 32 and r[2] in (1, 2) and r[3] > 0 for r in charts)
 
 
 def test_reexport_keeps_files_and_drops_old(tmp_path, client, monkeypatch):
