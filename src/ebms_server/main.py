@@ -8,7 +8,7 @@ import urllib.parse
 from contextlib import asynccontextmanager
 
 from .db import Database
-from . import admin, api_keys, audit, auth, constant, db_export, downloads, gingerrush, home, importer, mcp, notices, origin_pool, overview, policies, pre_rebalance, preview, proxy, quota, retention, runtime_settings, staging, tables
+from . import admin, api_keys, audit, auth, constant, downloads, gingerrush, home, importer, mcp, notices, origin_pool, overview, policies, pre_rebalance, preview, proxy, quota, retention, runtime_settings, staging, tables
 from .templating import templates
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
@@ -212,10 +212,7 @@ async def lifespan(app: FastAPI):
     tables_stop = tables.start()
     # gingerrush 색인(곡의 pixeldrain 링크)을 주기적으로 다시 받는다
     gingerrush_stop = gingerrush.start()
-    # 클라이언트가 서버 없이 쓸 DB 파일을 주기적으로 내보낸다
-    db_export_stop = db_export.start()
     yield
-    db_export_stop.set()
     store_stop.set()
     if retention_stop is not None:
         retention_stop.set()

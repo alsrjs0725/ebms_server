@@ -46,7 +46,7 @@ gingerrush 색인(패키지 링크·차트 sha256)은 `gingerrush_package`·`gin
 
 ## DB 파일 내보내기 (클라이언트 "DB 불러오기")
 
-서버가 닫혀도 클라이언트가 파일만으로 동기화할 수 있게, 서버가 내려주는 데이터를 폴더 하나로 씁니다(`src/ebms_server/db_export.py`). 폴더는 `EBMS_DB_EXPORT_DIR`(기본 `var/export`), 주기는 `EBMS_DB_EXPORT_HOURS`(기본 24시간, 관리자 서버 설정에서 변경, 0이면 끔). 관리자 난이도표 화면에 상태와 "지금 내보내기" 버튼이 있습니다(`GET`·`POST /api/admin/db_export`). 이 폴더를 그대로 배포하면 됩니다(토렌트·pixeldrain 등).
+서버가 닫혀도 클라이언트가 파일만으로 동기화할 수 있게, 서버가 내려주는 데이터를 폴더 하나로 씁니다(`src/ebms_server/db_export.py`). 폴더는 `EBMS_DB_EXPORT_DIR`(기본 `var/export`)입니다. 자동으로 만들지 않고, 관리자 난이도표 화면의 "지금 내보내기" 버튼을 누를 때만 만듭니다(`GET`·`POST /api/admin/db_export`). 이 폴더를 그대로 배포하면 됩니다(토렌트·pixeldrain 등).
 
 - `ebms-db.json`: 목차. 청크별 sha256·크기·파일, 난이도표 목록·사전 청크 태그(`/api/pre/tables`와 같음), 곡→사전 청크, 곡별 gingerrush 패키지(`/api/play/song/{id}/source`와 같은 규칙), 전역 티켓 규칙(`max_tickets`·`refill_seconds`·`grant_seconds`, 클라이언트가 서버 없이 받을 때 로컬 티켓에 씀). 마지막에 바꿔 씁니다.
 - `chart/`·`pre/`: 차트·사전 청크(API와 같은 바이트, 저장소 파일을 하드 링크하므로 같은 볼륨이면 용량을 거의 쓰지 않음). `manifest/`: 매니페스트 청크(gzip, 해시는 푼 JSON). `charts.*.json.gz`: `[차트 sha256, md5, 곡 id, 곡 zip 크기]`(사용자 난이도표를 로컬에서 맞춤).

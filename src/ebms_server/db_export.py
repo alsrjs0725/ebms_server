@@ -1,5 +1,5 @@
 """DB 파일 내보내기. 클라이언트가 서버 없이 파일만으로 동기화(사전 다운로드)할 수 있게, 서버가 내려주는 데이터를
-폴더 하나(EBMS_DB_EXPORT_DIR)에 씁니다. 관리자가 이 폴더를 그대로 배포합니다(토렌트·pixeldrain 등).
+폴더 하나(EBMS_DB_EXPORT_DIR)에 씁니다. 관리자가 "지금 내보내기"를 누를 때만 만듭니다. 관리자가 이 폴더를 그대로 배포합니다(토렌트·pixeldrain 등).
 
 ```text
 <EBMS_DB_EXPORT_DIR>/
@@ -31,7 +31,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import constant, db, quota, runtime_settings, store
+from . import constant, db, quota, store
 
 logger = logging.getLogger(__name__)
 
@@ -212,24 +212,4 @@ def kick() -> bool:
 def summary() -> dict:
     with _lock:
         current = dict(status)
-    return {**current, "dir": str(constant.DB_EXPORT_DIR), "export_hours": runtime_settings.get("db_export_hours")}
-
-
-def start() -> threading.Event:
-    """관리자 설정 db_export_hours(기본 EBMS_DB_EXPORT_HOURS)마다 내보냅니다. 0이면 쉽니다."""
-    stop = threading.Event()
-
-    def loop():
-        while not runtime_settings.wait_hours(stop, "db_export_hours"):
-            _run_if_idle()
-
-    threading.Thread(target=loop, name="db_export_loop", daemon=True).start()
-    return stop
-
-
-def _run_if_idle() -> None:
-    with _lock:
-        if status["state"] == "running":
-            return
-        status.update(state="running", started_at=int(time.time()), finished_at=None, error=None)
-    _run()
+    return {**current, "dir": str(constant.DB_EXPORT_DIR)}

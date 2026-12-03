@@ -75,7 +75,7 @@
 <p class="text-muted small">
     클라이언트가 서버 없이 "DB 불러오기"로 동기화할 수 있게 차트·사전 청크, 매니페스트, 난이도표 태그, gingerrush 링크, 티켓 규칙을
     <code>{{ db_export.dir }}</code> 폴더에 씁니다. 이 폴더를 그대로 배포하면 됩니다(바뀐 청크만 새 파일이 생김).
-    {% if db_export.export_hours > 0 %}{{ db_export.export_hours | round(1) }}시간마다 자동으로 내보냅니다.{% else %}자동으로 내보내지 않습니다.{% endif %}
+    자동으로 만들지 않고 이 버튼을 누를 때만 만듭니다.
 </p>
 <div class="d-flex align-items-center gap-3 mb-4" id="db-export">
     <span class="small">

@@ -34,7 +34,6 @@ SPECS: dict[str, Spec] = {
     # 반복 작업 주기(시간). 0이면 쉽니다.
     "table_refresh_hours": Spec("TABLE_REFRESH_HOURS", float, 0, 10 * YEAR_HOURS),
     "gingerrush_refresh_hours": Spec("GINGERRUSH_REFRESH_HOURS", float, 0, 10 * YEAR_HOURS),
-    "db_export_hours": Spec("DB_EXPORT_HOURS", float, 0, 10 * YEAR_HOURS),
     "store_gc_hours": Spec("STORE_GC_HOURS", float, 0, 10 * YEAR_HOURS),
     "retention_interval_hours": Spec("RETENTION_INTERVAL_HOURS", float, 0, 10 * YEAR_HOURS),
     # 개인정보 보유기간(docs/privacy.md). 바꾸면 처리방침 문구도 맞춰야 합니다.

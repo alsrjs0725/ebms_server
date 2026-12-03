@@ -83,8 +83,6 @@ services:
       EBMS_TABLE_REFRESH_HOURS: ${EBMS_TABLE_REFRESH_HOURS:-24}
       # gingerrush 색인 갱신 주기(시간, 0이면 끔)
       EBMS_GINGERRUSH_REFRESH_HOURS: ${EBMS_GINGERRUSH_REFRESH_HOURS:-720}
-      # DB 파일(클라이언트 "DB 불러오기"용) 내보내기 주기(시간, 0이면 관리자 화면에서만). 폴더는 var/export(EBMS_VAR_DIR 안)
-      EBMS_DB_EXPORT_HOURS: ${EBMS_DB_EXPORT_HOURS:-24}
       # 홈서버 곡 전송 슬롯 기본값: 일반(누구나) / 할당량 없는 사람 전용. 관리자 페이지에서 저장한 값이 있으면 그 값을 씀
       EBMS_ORIGIN_SLOTS: ${EBMS_ORIGIN_SLOTS:-2}
       EBMS_ORIGIN_NO_QUOTA_SLOTS: ${EBMS_ORIGIN_NO_QUOTA_SLOTS:-2}
