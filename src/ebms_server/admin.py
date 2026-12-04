@@ -658,6 +658,8 @@ class BlankDetach(BaseModel):
     charts: list[str]
     # 곡의 차트가 모두 BLANK면 모두 떼고 곡을 사용 중지합니다. 아니면 그 곡은 건너뜁니다.
     unuse_empty: bool = False
+    # 곡 zip은 그대로 두고 차트 행만 뗍니다.
+    keep_files: bool = False
 
 
 @router.post("/api/admin/charts/blank/detach")
@@ -685,7 +687,9 @@ def detach_blank_charts(body: BlankDetach, admin: Annotated[User, Depends(web_ad
             if all_blank and not body.unuse_empty:
                 skipped.append({"song_id": song_id, "reason": "곡의 차트가 모두 BLANK"})
                 continue
-            result = database.detach_charts(song_id, chart_ids, timeout=DELETE_LOCK_TIMEOUT, allow_all=all_blank)
+            result = database.detach_charts(
+                song_id, chart_ids, timeout=DELETE_LOCK_TIMEOUT, allow_all=all_blank, keep_files=body.keep_files
+            )
             if result is None:
                 skipped.append({"song_id": song_id, "reason": "곡 없음"})
                 continue
