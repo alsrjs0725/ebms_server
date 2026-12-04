@@ -30,7 +30,7 @@
 - 차트는 곡에서 가장 큰 차트 하나를 씁니다. `#RANDOM`은 항상 1이 나온 것으로 봅니다.
 - 서버를 시작할 때와 곡을 등록한 뒤 뒤에서 만들고(ffmpeg 필요, `EBMS_PREVIEW=0`이면 끔), 만든 곡의 사전 청크·매니페스트를 다시 만듭니다. 곡 zip이 바뀌면 다시 만듭니다.
 
-**플레이 티켓**: 곡 1개당 1개를 쓰고, 차감 후 `grant_seconds`(기본 30분) 동안 같은 곡은 다시 받아도(Range 이어받기 포함) 차감하지 않습니다. 티켓은 `refill_seconds`(기본 60초)마다 1개씩 `max_tickets`(기본 5개)까지 찹니다. 티켓이 없으면 `429` + `Retry-After: <다음 티켓까지 초>` + `{"detail": "no download ticket"}`입니다. `304`·`416`·`404`·`410`은 차감하지 않습니다.
+**플레이 티켓**: 곡 1개당 1개를 쓰고, 차감 후 `grant_seconds`(기본 30분) 동안 같은 곡은 다시 받아도(Range 이어받기 포함) 차감하지 않습니다. 티켓은 `refill_seconds`(기본 30초)마다 1개씩 `max_tickets`(기본 10개)까지 찹니다. 티켓이 없으면 `429` + `Retry-After: <다음 티켓까지 초>` + `{"detail": "no download ticket"}`입니다. `304`·`416`·`404`·`410`은 차감하지 않습니다.
 
 **사전 다운로드 사용량**: 보낼 바이트(Range면 그 길이, 매니페스트는 gzip이면 압축된 크기)를 요청 때 월별로 더하므로 중간에 끊긴 다운로드도 다 받은 것으로 셉니다. 월 경계는 KST 1일 0시입니다. 이번 달 사용량이 `pre_monthly_bytes`(기본 10GB)를 넘었으면 끊지 않고 연결마다 `pre_throttled_kbps`(기본 500Kbps)로 감속합니다. 해시 목록(`/hash`, `/charthash`, `/assethash`, `/sizes`)은 세지 않습니다. 첫 동기화는 모든 곡의 사전 파일을 받으므로 곡이 많으면 한 번에 한도를 넘을 수 있고, 넘은 뒤에는 감속된 속도로 마저 받습니다.
 
@@ -50,7 +50,7 @@ gingerrush 색인(패키지 링크·차트 sha256)은 `gingerrush_package`·`gin
 
 ```json
 {
-  "tickets": {"available": 3, "max": 5, "refill_seconds": 60, "next_refill_at": 1791315327, "next_refill_in": 42},
+  "tickets": {"available": 3, "max": 10, "refill_seconds": 30, "next_refill_at": 1791315327, "next_refill_in": 42},
   "pre": {"month": "2026-10", "used_bytes": 123456, "limit_bytes": 10737418240, "throttled_kbps": 500, "throttled": false}
 }
 ```

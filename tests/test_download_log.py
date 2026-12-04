@@ -5,7 +5,7 @@ from ebms_server.db import Database
 from test_auth import client, oauth  # noqa: F401  (fixture 재사용)
 from test_client_auth import client_login
 from test_proxy import SECRET, authz
-from test_quota import add_songs, admin_login, bearer
+from test_quota import MAX_TICKETS, add_songs, admin_login, bearer
 
 
 def logged():
@@ -16,8 +16,9 @@ def logged():
 
 def test_direct_play_downloads_are_logged(tmp_path, client, monkeypatch):
     key, user_id = client_login(client, monkeypatch)
-    add_songs(tmp_path, 7)
+    add_songs(tmp_path, MAX_TICKETS + 2)
     h = bearer(key)
+    last, deleted = MAX_TICKETS + 1, MAX_TICKETS + 2
 
     assert client.get("/api/play/song/1", headers=h).status_code == 200
     assert client.get("/api/play/song/1", headers={**h, "Range": "bytes=10-"}).status_code == 206
@@ -26,17 +27,17 @@ def test_direct_play_downloads_are_logged(tmp_path, client, monkeypatch):
         etag = f'"{cur.fetchone()[0]}"'
     # 304는 남기지 않습니다.
     assert client.get("/api/play/song/1", headers={**h, "If-None-Match": etag}).status_code == 304
-    for song_id in (2, 3, 4, 5):
+    for song_id in range(2, MAX_TICKETS + 1):
         client.get(f"/api/play/song/{song_id}", headers=h)
-    assert client.get("/api/play/song/6", headers=h).status_code == 429
+    assert client.get(f"/api/play/song/{last}", headers=h).status_code == 429
     assert client.get("/api/play/song/99", headers=h).status_code == 404
-    Database().delete_song(7, "test", user_id)
-    assert client.get("/api/play/song/7", headers=h).status_code == 410
+    Database().delete_song(deleted, "test", user_id)
+    assert client.get(f"/api/play/song/{deleted}", headers=h).status_code == 410
 
     assert logged() == [
         (1, "charged", False), (1, "free", True),
-        (2, "charged", False), (3, "charged", False), (4, "charged", False), (5, "charged", False),
-        (6, "no_ticket", False), (99, "not_found", False), (7, "deleted", False),
+        *[(song_id, "charged", False) for song_id in range(2, MAX_TICKETS + 1)],
+        (last, "no_ticket", False), (99, "not_found", False), (deleted, "deleted", False),
     ]
 
 

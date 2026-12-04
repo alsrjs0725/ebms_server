@@ -4,7 +4,7 @@ from ebms_server.db import Database
 
 from test_auth import client, oauth  # noqa: F401  (fixture 재사용)
 from test_client_auth import client_login
-from test_quota import add_songs, bearer
+from test_quota import MAX_TICKETS, REFILL, add_songs, bearer
 
 SECRET = "proxy-secret"
 
@@ -48,7 +48,7 @@ def test_authz_denies(tmp_path, client, monkeypatch):
 def test_authz_play_charges_tickets(tmp_path, client, monkeypatch):
     monkeypatch.setattr(constant, "PROXY_SECRET", SECRET)
     key, user_id = client_login(client, monkeypatch)
-    add_songs(tmp_path, 7)
+    add_songs(tmp_path, MAX_TICKETS + 2)
     h = bearer(key)
 
     r = authz(client, "/api/play/song/1", h)
@@ -59,12 +59,12 @@ def test_authz_play_charges_tickets(tmp_path, client, monkeypatch):
     # grant 안이라 같은 곡은 다시 차감하지 않고, 304는 차감하지 않습니다.
     assert authz(client, "/api/play/song/1", h).status_code == 204
     assert authz(client, "/api/play/song/2", {**h, "If-None-Match": f'"{song_sha(2)[0]}"'}).status_code == 204
-    for song_id in (3, 4, 5, 6):
+    for song_id in range(3, MAX_TICKETS + 2):
         assert authz(client, f"/api/play/song/{song_id}", h).status_code == 204
     assert quota.ticket_state(user_id).available == 0
-    r = authz(client, "/api/play/song/7", h)
+    r = authz(client, f"/api/play/song/{MAX_TICKETS + 2}", h)
     assert (r.status_code, r.headers["x-ebms-status"], r.headers["x-ebms-detail"]) == (403, "429", "no download ticket")
-    assert 1 <= int(r.headers["x-ebms-retry-after"]) <= 60
+    assert 1 <= int(r.headers["x-ebms-retry-after"]) <= REFILL
 
 
 def test_authz_pre_meters_requested_bytes(tmp_path, client, monkeypatch):
@@ -97,7 +97,7 @@ def test_fill_request_serves_without_user(tmp_path, client, monkeypatch):
     assert len(r.content) == size
     assert client.get("/api/pre/chart/0", headers=fill).status_code == 200
     # 채우기 요청은 티켓·사용량과 무관합니다.
-    assert quota.ticket_state(user_id).available == 5
+    assert quota.ticket_state(user_id).available == MAX_TICKETS
     assert quota.pre_used(user_id) == 0
     # authz 이후 내용이 바뀌었으면 캐시에 넣지 않도록 409
     assert client.get("/api/play/song/1", headers={**fill, "X-Ebms-Expect-Sha256": "0" * 64}).status_code == 409
@@ -140,10 +140,10 @@ def test_authz_play_charges_once_per_grant(tmp_path, client, monkeypatch):
     h = bearer(key)
     _, size = song_sha(2)
     assert authz(client, "/api/play/song/2", {**h, "Range": f"bytes={size}-"}).status_code == 204
-    assert quota.ticket_state(user_id).available == 5
+    assert quota.ticket_state(user_id).available == MAX_TICKETS
     for headers in ({**h, "Range": "bytes=0-0"}, h, h, {**h, "Range": f"bytes=1-{size - 1}"}):
         assert authz(client, "/api/play/song/1", headers).status_code == 204
-    assert quota.ticket_state(user_id).available == 4
+    assert quota.ticket_state(user_id).available == MAX_TICKETS - 1
 
 
 def test_authz_source_checks_login_only(tmp_path, client, monkeypatch):
@@ -159,7 +159,7 @@ def test_authz_source_checks_login_only(tmp_path, client, monkeypatch):
     assert r.headers["x-ebms-sha256"] == song_sha(1)[0]
     assert authz(client, "/api/play/song/9/source", bearer(key)).headers["x-ebms-status"] == "404"
     # 티켓·다운로드 기록 없음
-    assert client.get("/api/me", headers=bearer(key)).json()["tickets"]["available"] == 5
+    assert client.get("/api/me", headers=bearer(key)).json()["tickets"]["available"] == MAX_TICKETS
     with db_module.connect() as con, con.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM download_log")
         assert cur.fetchone()[0] == 0
