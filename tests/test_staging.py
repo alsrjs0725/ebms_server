@@ -834,3 +834,25 @@ def test_fill_meta_reads_all_charts_in_one_open(tmp_path, monkeypatch):
     assert unit["charts"][0]["title"] == "Alpha"
     assert unit["charts"][1]["title"] == "Beta"
     assert unit["charts"][2]["keys"] == {field: "" for field in staging.META_HEADERS}
+
+
+def test_fill_meta_clears_stale_encoding_error(tmp_path, monkeypatch):
+    """헤더를 cp932로 읽게 되기 전(#227) 인코딩 오류로 남은 차트도 다시 분석하면 풀립니다."""
+    pack = tmp_path / "song.zip"
+    with zipfile.ZipFile(pack, "w") as zf:
+        zf.writestr("a.bms", b"#TITLE Alpha\n#ARTIST qfeileadh&\x82\xcc\x82\n")
+        zf.writestr("b.bms", b"#TITLE Beta\n")
+    monkeypatch.setattr(staging, "_pack_path", lambda stage, unit: pack)
+    empty = {field: "" for field in staging.META_HEADERS}
+    unit = {
+        "id": "u", "name": "song", "error": "a.bms: 차트 헤더의 인코딩을 알 수 없습니다",
+        "charts": [
+            {"path": "a.bms", **empty, "keys": dict(empty), "error": "차트 헤더의 인코딩을 알 수 없습니다"},
+            {"path": "b.bms", "title": "Beta", "keys": {**empty, "title": "beta"}},
+        ],
+    }
+    staging._fill_meta({"id": "s"}, unit)
+    assert unit["error"] is None
+    assert "error" not in unit["charts"][0]
+    assert unit["charts"][0]["title"] == "Alpha"
+    assert not staging._blocked(unit)
