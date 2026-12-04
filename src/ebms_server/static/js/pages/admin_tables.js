@@ -41,3 +41,6 @@ document.querySelectorAll("tr[data-id]").forEach((row) => {
 
 const gingerrush = document.querySelector("[data-gingerrush-refresh]");
 gingerrush?.addEventListener("click", () => busy(gingerrush, () => send("POST", "/api/admin/gingerrush/refresh"), "갱신을 시작했습니다. 몇 분 걸립니다."));
+
+const dbExport = document.querySelector("[data-db-export]");
+dbExport?.addEventListener("click", () => busy(dbExport, () => send("POST", "/api/admin/db_export"), "내보내기를 시작했습니다."));

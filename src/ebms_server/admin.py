@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingRes
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from . import audit, auth, cache, conflicts, constant, db, download_log, downloads, gingerrush, importer, logs, media_match, origin_pool, pre_rebalance, preview, quota, runtime_settings, staging
+from . import audit, auth, cache, conflicts, constant, db, db_export, download_log, downloads, gingerrush, importer, logs, media_match, origin_pool, pre_rebalance, preview, quota, runtime_settings, staging
 from .accounts import User
 from .templating import templates
 
@@ -596,6 +596,20 @@ def refresh_gingerrush(admin: Annotated[User, Depends(web_admin)]):
     if gingerrush.kick():
         logger.info(f"gingerrush index refresh started by {admin.id}")
     return get_gingerrush(admin)
+
+
+@router.get("/api/admin/db_export")
+def get_db_export(admin: Annotated[User, Depends(web_admin)]):
+    """DB 파일 내보내기(db_export.py) 상태."""
+    return db_export.summary()
+
+
+@router.post("/api/admin/db_export")
+def run_db_export(admin: Annotated[User, Depends(web_admin)]):
+    """DB 파일 내보내기를 지금 시작합니다. 결과는 GET /api/admin/db_export."""
+    if db_export.kick():
+        logger.info(f"db export started by {admin.id}")
+    return db_export.summary()
 
 
 # 노트 없는 차트(BLANK 차분) 전수검사. 차트 수에 비례해 오래 걸리므로 백그라운드로 돌리고 결과를 둡니다.

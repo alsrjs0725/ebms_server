@@ -106,6 +106,11 @@ GINGERRUSH_API = os.environ.get("EBMS_GINGERRUSH_API", "https://gingerrush.com/a
 # 사람이 먼저 씁니다. 할당량이 있는 사람은 일반 슬롯이 다 차면 pixeldrain으로 받습니다.
 ORIGIN_SLOTS = int(os.environ.get("EBMS_ORIGIN_SLOTS", "2"))
 ORIGIN_NO_QUOTA_SLOTS = int(os.environ.get("EBMS_ORIGIN_NO_QUOTA_SLOTS", "2"))
+# DB 파일 내보내기(db_export.py): 클라이언트가 서버 없이 파일로 동기화할 수 있게 청크·매니페스트·표·링크를 쓰는 폴더.
+# 관리자 화면의 "지금 내보내기"로만 만듭니다. 청크는 저장소에서 하드 링크하므로 같은 파일시스템이면 용량을 거의 쓰지 않습니다.
+DB_EXPORT_DIR = pathlib.Path(os.environ.get("EBMS_DB_EXPORT_DIR", BASE_DIR / "var" / "export"))
+# DB 파일에 적는 서버 이름(클라이언트가 가상 드라이브 폴더 이름 기본값으로 씀)
+DB_EXPORT_SERVER_NAME = os.environ.get("EBMS_DB_EXPORT_SERVER_NAME", "EBMS")
 # 곡마다 알려 줄 pixeldrain 패키지 수(차트가 많이 겹치는 순)
 GINGERRUSH_MAX_SOURCES = 2
 # 업로드 곡을 폴더(디렉토리) 단위로 관리합니다(staging). 곡 폴더 이름이 같은 기존 곡이 있으면 그 곡에 더하고(일부 파일만 든

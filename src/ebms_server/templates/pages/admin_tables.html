@@ -70,6 +70,22 @@
     </span>
     <button class="btn btn-sm btn-outline-primary" type="button" data-gingerrush-refresh {% if gingerrush.state == "running" %}disabled{% endif %}>지금 갱신</button>
 </div>
+
+<h2 class="h5 mt-5">DB 파일 내보내기</h2>
+<p class="text-muted small">
+    클라이언트가 서버 없이 "DB 불러오기"로 동기화할 수 있게 차트·사전 청크, 매니페스트, 난이도표 태그, gingerrush 링크, 티켓 규칙을
+    <code>{{ db_export.dir }}</code> 폴더에 씁니다. 이 폴더를 그대로 배포하면 됩니다(바뀐 청크만 새 파일이 생김).
+    자동으로 만들지 않고 이 버튼을 누를 때만 만듭니다.
+</p>
+<div class="d-flex align-items-center gap-3 mb-4" id="db-export">
+    <span class="small">
+        {% if db_export.state == "running" %}<span class="text-primary">내보내는 중…</span>
+        {% elif db_export.state == "failed" %}<span class="text-danger text-break">실패: {{ db_export.error }}</span>
+        {% elif db_export.state == "done" %}<span data-time="{{ db_export.finished_at }}"></span> 내보냄 ({{ (db_export.bytes / 1073741824) | round(2) }} GiB)
+        {% endif %}
+    </span>
+    <button class="btn btn-sm btn-outline-primary" type="button" data-db-export {% if db_export.state == "running" %}disabled{% endif %}>지금 내보내기</button>
+</div>
 {% endblock %}
 
 {% block page_scripts %}

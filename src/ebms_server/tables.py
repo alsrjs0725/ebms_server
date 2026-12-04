@@ -30,7 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import auth, constant, db, gingerrush, pre_rebalance, runtime_settings
+from . import auth, constant, db, db_export, gingerrush, pre_rebalance, runtime_settings
 from .accounts import User
 from .admin import _forbidden, web_admin
 from .auth import current_user
@@ -339,6 +339,11 @@ def start() -> threading.Event:
 @router.get("/api/pre/tables")
 def pre_tables(user: Annotated[User, Depends(current_user)]):
     """난이도표 목록과 사전 청크별 난이도표 태그. 클라이언트는 고른 표의 태그가 붙은 사전 청크만 받습니다."""
+    return pre_tables_body()
+
+
+def pre_tables_body() -> dict:
+    """/api/pre/tables 본문. DB 파일 내보내기(db_export.py)도 같은 것을 씁니다."""
     tables = list_tables()
     return {
         "tables": [
@@ -446,6 +451,7 @@ def tables_page(
             "tables": list_tables(),
             "refresh_hours": runtime_settings.get("table_refresh_hours"),
             "gingerrush": gingerrush.summary(),
+            "db_export": db_export.summary(),
         },
     )
 
